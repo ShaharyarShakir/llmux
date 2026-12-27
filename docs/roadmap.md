@@ -13,7 +13,7 @@
 - [x] API keys: create, revoke, hash, bearer check
 - [x] Models and embeddings: aliases, Ollama client
 - [x] Chat: normal and streaming, retry, cancellation
-- [ ] Streamed tool calls
+- [x] Streamed tool calls
 - [ ] Rate limits and usage
 
 Before phase 2: test SSE through the Colab tunnel (`docs/colab.md`).
