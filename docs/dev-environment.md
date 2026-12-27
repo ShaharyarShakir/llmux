@@ -6,5 +6,9 @@ PATH and reads `.env`. Run `direnv allow` once, or use `nix develop`.
 
 The shell hook points uv at the Nix Python (`UV_PYTHON_DOWNLOADS=never`) and tells you if
 packages are missing: `cd backend && uv sync`, `cd web && pnpm install`.
+
+The backend needs `LLMUX_ADMIN_TOKEN` in `.env` at the repo root (see `docs/api.md`).
+`LLMUX_DATABASE_URL` is optional and defaults to `sqlite:///llmux.db`.
+
 nixpkgs can trail the newest pnpm; `web/package.json` pins `packageManager` so pnpm
 switches to that version itself. Update tools with `nix flake update`.
