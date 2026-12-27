@@ -84,14 +84,62 @@ async def create_chat_completion(
         work = ollama.post(state.ollama, path, payload, ollama.WHOLE_REPLY_TIMEOUT)
         return await _unless_disconnected(request, work) | {"model": body.model}
 
+    if payload.get("tools"):
+        # Agents loop on split tool calls: read the whole reply, then send it as chunks.
+        whole = payload | {"stream": False}
+        include_usage = (payload.pop("stream_options", None) or {}).get("include_usage")
+        whole.pop("stream_options", None)
+        work = ollama.post(state.ollama, path, whole, ollama.WHOLE_REPLY_TIMEOUT)
+        reply = await _unless_disconnected(request, work)
+        return _event_stream(_as_chunks(reply, body.model, bool(include_usage)))
+
     events = ollama.stream(state.ollama, path, payload)
     # Wait for the first event, so that an early failure still gets a real status code.
     first = await _unless_disconnected(request, anext(events, None))
+    return _event_stream(_sse(first, events, body.model))
+
+
+def _event_stream(body: AsyncIterator[str]) -> StreamingResponse:
     return StreamingResponse(
-        _sse(first, events, body.model),
+        body,
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
+
+
+async def _as_chunks(
+    reply: dict[str, Any], model: str, include_usage: bool
+) -> AsyncIterator[str]:
+    """A whole reply as the stream OpenAI would send: content and tool calls in one chunk."""
+    base = {
+        "id": reply.get("id"),
+        "object": "chat.completion.chunk",
+        "created": reply.get("created"),
+        "model": model,
+    }
+    choices = reply.get("choices", [])
+    deltas, finishes = [], []
+    for choice in choices:
+        message = choice.get("message", {})
+        delta = {"role": "assistant"} | {
+            key: message[key]
+            for key in ("content", "refusal")
+            if message.get(key) is not None
+        }
+        if message.get("tool_calls"):
+            delta["tool_calls"] = [
+                {"index": i} | call for i, call in enumerate(message["tool_calls"])
+            ]
+        index = choice.get("index", 0)
+        deltas.append({"index": index, "delta": delta, "finish_reason": None})
+        finishes.append(
+            {"index": index, "delta": {}, "finish_reason": choice.get("finish_reason")}
+        )
+    yield _sse_event(base | {"choices": deltas})
+    yield _sse_event(base | {"choices": finishes})
+    if include_usage and reply.get("usage"):
+        yield _sse_event(base | {"choices": [], "usage": reply["usage"]})
+    yield "data: [DONE]\n\n"
 
 
 async def _sse(

@@ -250,3 +250,75 @@ def test_disconnect_cancels_the_backend_call(api_client: TestClient, when: str) 
 
     asyncio.run(run())
     assert cancelled
+
+
+TOOLS = [{"type": "function", "function": {"name": "get_weather", "parameters": {}}}]
+CALL = {
+    "id": "call_1",
+    "type": "function",
+    "function": {"name": "get_weather", "arguments": '{"city": "Oslo"}'},
+}
+TOOL_REPLY = {
+    "id": "chatcmpl-2",
+    "object": "chat.completion",
+    "created": 1,
+    "model": "real-chat",
+    "choices": [
+        {
+            "index": 0,
+            "message": {"role": "assistant", "content": None, "tool_calls": [CALL]},
+            "finish_reason": "tool_calls",
+        }
+    ],
+    "usage": {"prompt_tokens": 3, "completion_tokens": 4, "total_tokens": 7},
+}
+
+
+@respx.mock
+def test_streamed_tool_call_arrives_whole(api_client: TestClient) -> None:
+    route = respx.post(CHAT_URL).respond(json=TOOL_REPLY)
+
+    response = chat(
+        api_client, stream=True, tools=TOOLS, stream_options={"include_usage": True}
+    )
+
+    sent = json.loads(route.calls.last.request.content)
+    assert sent["stream"] is False
+    assert "stream_options" not in sent
+    *chunks, done = events(response)
+    assert done == "[DONE]"
+    first, last, usage = (json.loads(c) for c in chunks)
+    assert first["model"] == "llmux-chat"
+    assert first["choices"][0]["delta"] == {
+        "role": "assistant",
+        "tool_calls": [{"index": 0} | CALL],
+    }
+    assert first["choices"][0]["finish_reason"] is None
+    assert last["choices"][0] == {
+        "index": 0,
+        "delta": {},
+        "finish_reason": "tool_calls",
+    }
+    assert usage["choices"] == [] and usage["usage"]["total_tokens"] == 7
+
+
+@respx.mock
+def test_streamed_tools_without_calls_and_usage_off(api_client: TestClient) -> None:
+    respx.post(CHAT_URL).respond(json=REPLY)
+
+    response = chat(api_client, stream=True, tools=TOOLS)
+
+    first, _, done = events(response)
+    assert json.loads(first)["choices"][0]["delta"] == {
+        "role": "assistant",
+        "content": "hello",
+    }
+    assert done == "[DONE]"
+
+
+@respx.mock
+def test_streamed_tools_failure_has_a_status(api_client: TestClient) -> None:
+    respx.post(CHAT_URL).respond(500, text="secret detail")
+    response = chat(api_client, stream=True, tools=TOOLS)
+    assert response.status_code == 502
+    assert "secret detail" not in response.text
