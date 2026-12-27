@@ -10,8 +10,9 @@ complete tool call (name, arguments, id) as one SSE event. Split chunks make age
 Plain text and image requests stream through unchanged.
 
 ## Backends and failover
-Backends register and send a heartbeat every 30 s. A missed heartbeat marks the backend
-down. When the GPU backend is down, fall back to the local model and say so in logs and UI.
+Backends register and send a heartbeat every 30 s. A backend is down after 2-3
+missed heartbeats, or immediately when a connection to it fails. When the GPU backend is
+down, fall back to the local model and say so in logs and UI.
 Backend priority: GPU first, local CPU last.
 
 ## Transport
