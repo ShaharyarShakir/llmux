@@ -1,6 +1,7 @@
 """Errors in OpenAI's response shape, so unmodified SDKs can parse them."""
 
 from collections.abc import Mapping
+from typing import Any
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -23,6 +24,14 @@ class APIError(HTTPException):
         self.code = code
 
 
+def error_body(
+    status: int, message: str, *, code: str | None = None, param: str | None = None
+) -> dict[str, Any]:
+    error_type = "server_error" if status >= 500 else "invalid_request_error"
+    error = {"message": message, "type": error_type, "param": param, "code": code}
+    return {"error": error}
+
+
 def error_response(
     status: int,
     message: str,
@@ -31,9 +40,8 @@ def error_response(
     param: str | None = None,
     headers: Mapping[str, str] | None = None,
 ) -> JSONResponse:
-    error_type = "server_error" if status >= 500 else "invalid_request_error"
-    error = {"message": message, "type": error_type, "param": param, "code": code}
-    return JSONResponse({"error": error}, status_code=status, headers=headers)
+    body = error_body(status, message, code=code, param=param)
+    return JSONResponse(body, status_code=status, headers=headers)
 
 
 async def _http_error(_: Request, exc: HTTPException) -> JSONResponse:

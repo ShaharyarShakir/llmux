@@ -25,7 +25,7 @@ Keys are `llmux_sk_` plus 256 random bits. Only the SHA-256 hash is stored. Time
 Clients ask for stable names: `llmux-chat`, `llmux-embed`, `llmux-vision`. llmux maps each
 alias to the real model the healthy backend runs, so clients never change when the GPU does.
 Local defaults, set in config: chat `qwen3:1.7b`, embeddings `qwen3-embedding:0.6b`
-(`LLMUX_EMBED_MODEL`). Pull them first: `ollama pull qwen3-embedding:0.6b`. There is
+(`LLMUX_CHAT_MODEL`, `LLMUX_EMBED_MODEL`). Pull both first with `ollama pull <model>`. There is
 no local vision model: `llmux-vision` returns 503 unless a GPU backend is up.
 
 ## Errors
@@ -33,6 +33,12 @@ OpenAI's shape: `{"error": {"message": "...", "type": "...", "param": null, "cod
 400 invalid request.
 401 bad key (code `invalid_api_key`) or admin token (`invalid_admin_token`). 429 rate limited, with `Retry-After`. 503 no healthy backend.
 404 unknown model (`model_not_found`). 502 the backend failed. 504 the backend timed out.
+
+## Chat
+llmux checks `model`, `messages` and `stream`; everything else goes to the backend as is.
+`max_completion_tokens` is sent as `max_tokens`, the only name Ollama knows.
+A failure before the first event gets a normal error status. After that the 200 is already
+sent, so the stream ends with a `data: {"error": ...}` event and no `[DONE]`.
 
 ## Embeddings
 `input` is a string or a list of strings. Token arrays are rejected with 400, which is why

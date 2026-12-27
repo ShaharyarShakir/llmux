@@ -1,14 +1,18 @@
 """The OpenAI-compatible API under /v1."""
 
+import asyncio
+import json
+from collections.abc import AsyncIterator, Coroutine
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, Request
-from pydantic import BaseModel, Field, ValidationError, WrapValidator
+from fastapi.responses import StreamingResponse
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, WrapValidator
 from pydantic_core import PydanticCustomError
 
 from llmux import ollama
 from llmux.auth import require_api_key
-from llmux.errors import APIError
+from llmux.errors import APIError, error_body
 
 router = APIRouter(
     prefix="/v1", tags=["openai"], dependencies=[Depends(require_api_key)]
@@ -29,6 +33,84 @@ def list_models() -> dict[str, Any]:
             for alias in (CHAT_ALIAS, EMBED_ALIAS)
         ],
     }
+
+
+def _require_model(model: str, alias: str, use: str) -> None:
+    if model != alias:
+        message = f"The model '{model}' does not exist or does not support {use}"
+        raise APIError(404, message, code="model_not_found")
+
+
+async def _unless_disconnected[T](request: Request, work: Coroutine[Any, Any, T]) -> T:
+    """Run `work`, but cancel it if the client goes away, to free the backend."""
+    task = asyncio.create_task(work)
+    # The body has been read, so the next message can only be the disconnect.
+    disconnect = asyncio.create_task(request.receive())
+    try:
+        await asyncio.wait({task, disconnect}, return_when=asyncio.FIRST_COMPLETED)
+        if task.done():
+            return task.result()
+        raise APIError(499, "Client closed the request")  # nobody receives this
+    finally:
+        task.cancel()
+        disconnect.cancel()
+        await asyncio.gather(task, disconnect, return_exceptions=True)
+
+
+class ChatRequest(BaseModel):
+    """Only what llmux itself needs. The backend gets, and checks, everything else."""
+
+    model_config = ConfigDict(extra="allow")
+
+    model: str
+    messages: Annotated[list[dict[str, Any]], Field(min_length=1)]
+    stream: bool | None = None
+
+
+@router.post("/chat/completions", response_model=None)
+async def create_chat_completion(
+    body: ChatRequest, request: Request
+) -> dict[str, Any] | StreamingResponse:
+    _require_model(body.model, CHAT_ALIAS, "chat")
+    state = request.app.state
+    # exclude_unset, not exclude_none: `"content": null` is valid in a message.
+    payload = body.model_dump(exclude_unset=True) | {"model": state.settings.chat_model}
+    # Ollama knows only the older name; LangChain sends the newer one.
+    if (limit := payload.pop("max_completion_tokens", None)) is not None:
+        payload["max_tokens"] = limit
+
+    path = "/v1/chat/completions"
+    if not body.stream:
+        work = ollama.post(state.ollama, path, payload, ollama.WHOLE_REPLY_TIMEOUT)
+        return await _unless_disconnected(request, work) | {"model": body.model}
+
+    events = ollama.stream(state.ollama, path, payload)
+    # Wait for the first event, so that an early failure still gets a real status code.
+    first = await _unless_disconnected(request, anext(events, None))
+    return StreamingResponse(
+        _sse(first, events, body.model),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
+
+
+async def _sse(
+    first: dict[str, Any] | None, events: AsyncIterator[dict[str, Any]], model: str
+) -> AsyncIterator[str]:
+    try:
+        if first is not None:
+            yield _sse_event(first | {"model": model})
+        async for event in events:
+            yield _sse_event(event | {"model": model})
+    except APIError as exc:
+        # The 200 is already sent. The SDKs raise when they see an error event.
+        yield _sse_event(error_body(exc.status_code, exc.detail, code=exc.code))
+        return
+    yield "data: [DONE]\n\n"
+
+
+def _sse_event(data: dict[str, Any]) -> str:
+    return f"data: {json.dumps(data, ensure_ascii=False)}\n\n"
 
 
 def _one_clear_error(value: Any, handler: Any) -> Any:
@@ -54,13 +136,10 @@ class EmbeddingRequest(BaseModel):
 
 @router.post("/embeddings")
 async def create_embeddings(body: EmbeddingRequest, request: Request) -> dict[str, Any]:
-    if body.model != EMBED_ALIAS:
-        message = (
-            f"The model '{body.model}' does not exist or does not support embeddings"
-        )
-        raise APIError(404, message, code="model_not_found")
-
+    _require_model(body.model, EMBED_ALIAS, "embeddings")
     state = request.app.state
     payload = body.model_dump(exclude_none=True) | {"model": state.settings.embed_model}
-    reply = await ollama.post(state.ollama, "/v1/embeddings", payload)
+    reply = await _unless_disconnected(
+        request, ollama.post(state.ollama, "/v1/embeddings", payload)
+    )
     return reply | {"model": body.model}

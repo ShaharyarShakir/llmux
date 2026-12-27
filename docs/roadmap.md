@@ -12,7 +12,7 @@
 - [x] Foundation: settings, SQLite, OpenAI-shaped errors, `/readyz`, CI
 - [x] API keys: create, revoke, hash, bearer check
 - [x] Models and embeddings: aliases, Ollama client
-- [ ] Chat: normal and streaming, retry, cancellation
+- [x] Chat: normal and streaming, retry, cancellation
 - [ ] Streamed tool calls
 - [ ] Rate limits and usage
 
