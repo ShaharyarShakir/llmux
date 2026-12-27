@@ -24,13 +24,19 @@ Keys are `llmux_sk_` plus 256 random bits. Only the SHA-256 hash is stored. Time
 ## Model aliases
 Clients ask for stable names: `llmux-chat`, `llmux-embed`, `llmux-vision`. llmux maps each
 alias to the real model the healthy backend runs, so clients never change when the GPU does.
-Local defaults, set in config: chat `qwen3:1.7b`, embeddings `qwen3-embedding:0.6b`. There is
+Local defaults, set in config: chat `qwen3:1.7b`, embeddings `qwen3-embedding:0.6b`
+(`LLMUX_EMBED_MODEL`). Pull them first: `ollama pull qwen3-embedding:0.6b`. There is
 no local vision model: `llmux-vision` returns 503 unless a GPU backend is up.
 
 ## Errors
 OpenAI's shape: `{"error": {"message": "...", "type": "...", "param": null, "code": null}}`.
 400 invalid request.
 401 bad key (code `invalid_api_key`) or admin token (`invalid_admin_token`). 429 rate limited, with `Retry-After`. 503 no healthy backend.
+404 unknown model (`model_not_found`). 502 the backend failed. 504 the backend timed out.
+
+## Embeddings
+`input` is a string or a list of strings. Token arrays are rejected with 400, which is why
+LangChain needs `check_embedding_ctx_length=False`.
 
 ## Client examples
 Python: `ChatOpenAI(base_url=".../v1", api_key=KEY, model="llmux-chat")`;
