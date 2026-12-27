@@ -10,7 +10,7 @@
 `web/` is still the Vite template. Phase 1, one PR per step:
 
 - [x] Foundation: settings, SQLite, OpenAI-shaped errors, `/readyz`, CI
-- [ ] API keys: create, revoke, hash, bearer check
+- [x] API keys: create, revoke, hash, bearer check
 - [ ] Models and embeddings: aliases, Ollama client
 - [ ] Chat: normal and streaming, retry, cancellation
 - [ ] Streamed tool calls
