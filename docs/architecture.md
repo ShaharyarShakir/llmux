@@ -1,0 +1,25 @@
+# Architecture
+
+## Request path
+Check key, apply rate limit, pick a healthy backend for the alias, forward, count tokens,
+record metrics, log usage.
+
+## Tool-call streaming fix
+When a streaming request carries `tools`, read the backend's whole reply first and emit the
+complete tool call (name, arguments, id) as one SSE event. Split chunks make agents loop.
+Plain text and image requests stream through unchanged.
+
+## Backends and failover
+Backends register and send a heartbeat every 30 s. A missed heartbeat marks the backend
+down. When the GPU backend is down, fall back to the local model and say so in logs and UI.
+Backend priority: GPU first, local CPU last.
+
+## Transport
+HTTP + SSE for the public API and for talking to Ollama: OpenAI clients expect it.
+Reliability comes from timeouts, retry before the first byte, health checks, and cancelling
+the backend call when the client disconnects. Later: a WebSocket link where Colab connects
+out to the gateway, replacing the tunnel.
+
+## Storage
+SQLite via SQLModel: API keys (store only a hash), usage rows (key, model, token counts,
+time), backends. Move to Postgres only if needed.

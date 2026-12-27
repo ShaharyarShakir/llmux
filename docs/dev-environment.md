@@ -1,0 +1,10 @@
+# Dev environment
+
+`flake.nix` defines the shell (Python 3.15, uv, Node, pnpm from nixos-unstable). `.envrc`
+loads it with direnv (`use flake`), puts `backend/.venv/bin` and `web/node_modules/.bin` on
+PATH and reads `.env`. Run `direnv allow` once, or use `nix develop`.
+
+The shell hook points uv at the Nix Python (`UV_PYTHON_DOWNLOADS=never`) and tells you if
+packages are missing: `cd backend && uv sync`, `cd web && pnpm install`.
+nixpkgs can trail the newest pnpm; `web/package.json` pins `packageManager` so pnpm
+switches to that version itself. Update tools with `nix flake update`.

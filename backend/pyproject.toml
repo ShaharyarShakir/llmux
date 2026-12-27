@@ -1,0 +1,32 @@
+[project]
+name = "llmux"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+authors = [
+    { name = "Shaharyar Shakir", email = "shakirshaharyar125@gmail.com" }
+]
+requires-python = ">=3.15"
+dependencies = [
+    "fastapi[standard]>=0.168.5",
+    "httpx>=0.29.0",
+    "prometheus-client>=0.27.0",
+    "pydantic>=2.14.4",
+    "pydantic-settings>=2.16.4",
+    "sqlmodel>=0.0.53",
+]
+
+[project.scripts]
+llmux = "llmux:main"
+
+[build-system]
+requires = ["uv_build>=0.14.0,<0.15.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "pytest-asyncio>=1.5.0",
+    "respx>=0.23.1",
+    "ruff>=0.17.8",
+]
