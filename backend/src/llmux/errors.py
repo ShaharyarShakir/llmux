@@ -8,6 +8,21 @@ from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException
 
 
+class APIError(HTTPException):
+    """An HTTP error with an OpenAI error code, e.g. `invalid_api_key`."""
+
+    def __init__(
+        self,
+        status: int,
+        message: str,
+        *,
+        code: str | None = None,
+        headers: Mapping[str, str] | None = None,
+    ) -> None:
+        super().__init__(status, message, headers)
+        self.code = code
+
+
 def error_response(
     status: int,
     message: str,
@@ -22,7 +37,10 @@ def error_response(
 
 
 async def _http_error(_: Request, exc: HTTPException) -> JSONResponse:
-    return error_response(exc.status_code, str(exc.detail), headers=exc.headers)
+    code = exc.code if isinstance(exc, APIError) else None
+    return error_response(
+        exc.status_code, str(exc.detail), code=code, headers=exc.headers
+    )
 
 
 async def _validation_error(_: Request, exc: RequestValidationError) -> JSONResponse:

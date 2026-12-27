@@ -7,6 +7,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.exc import SQLAlchemyError
 from sqlmodel import Session, SQLModel, create_engine, select
 
+from llmux import admin
 from llmux.config import Settings
 from llmux.errors import error_response, install_error_handlers
 
@@ -26,6 +27,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 app = FastAPI(title="llmux", version="0.1.0", lifespan=lifespan)
 install_error_handlers(app)
+app.include_router(admin.router)
 
 
 @app.get("/healthz")

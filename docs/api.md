@@ -5,7 +5,7 @@ Everything is JSON. Streaming is SSE: `data: {json}` lines, ending with `data: [
 | Part | Endpoints | Auth |
 |---|---|---|
 | OpenAI-compatible | `POST /v1/chat/completions` (streaming, tools, images), `POST /v1/embeddings`, `GET /v1/models` | `Bearer llmux_sk_...` |
-| Admin (used by the web UI) | `/admin/api/keys` (create, revoke), `/backends` (list, health), `/usage`, `/bench` (start, live results) | `Bearer <admin token>` |
+| Admin (used by the web UI) | `/admin/api/keys` (create, list, revoke), `/backends` (list, health), `/usage`, `/bench` (start, live results) | `Bearer <admin token>` |
 | Backend registration | `POST /admin/api/backends/register`, then a heartbeat every 30 s | registration token |
 | Ops | `GET /healthz`, `/readyz`, `/metrics` (Prometheus) | none |
 
@@ -13,6 +13,13 @@ Everything is JSON. Streaming is SSE: `data: {json}` lines, ending with `data: [
 One admin, one token: `LLMUX_ADMIN_TOKEN` (at least 16 characters, e.g. `openssl rand -hex 32`).
 The server refuses to start without it. Compare it in constant time. The web UI keeps it in
 memory only, never in browser storage.
+
+## API keys
+- `POST /admin/api/keys` with `{"name": "..."}` returns 201 and the key, shown only this once.
+- `GET /admin/api/keys` lists keys (name, last four characters, times), never the key or its hash.
+- `DELETE /admin/api/keys/{id}` revokes at once. The row stays, so usage can still name it.
+
+Keys are `llmux_sk_` plus 256 random bits. Only the SHA-256 hash is stored. Times are Unix seconds.
 
 ## Model aliases
 Clients ask for stable names: `llmux-chat`, `llmux-embed`, `llmux-vision`. llmux maps each
@@ -23,7 +30,7 @@ no local vision model: `llmux-vision` returns 503 unless a GPU backend is up.
 ## Errors
 OpenAI's shape: `{"error": {"message": "...", "type": "...", "param": null, "code": null}}`.
 400 invalid request.
-401 bad key. 429 rate limited, with `Retry-After`. 503 no healthy backend.
+401 bad key (code `invalid_api_key`) or admin token (`invalid_admin_token`). 429 rate limited, with `Retry-After`. 503 no healthy backend.
 
 ## Client examples
 Python: `ChatOpenAI(base_url=".../v1", api_key=KEY, model="llmux-chat")`;
