@@ -9,6 +9,7 @@ packages are missing: `cd backend && uv sync`, `cd web && pnpm install`.
 
 The backend needs `LLMUX_ADMIN_TOKEN` in `.env` at the repo root (see `docs/api.md`).
 `LLMUX_DATABASE_URL` is optional and defaults to `sqlite:///llmux.db`.
+`LLMUX_OLLAMA_URL` is optional and defaults to `http://localhost:11434`.
 
 nixpkgs can trail the newest pnpm; `web/package.json` pins `packageManager` so pnpm
 switches to that version itself. Update tools with `nix flake update`.

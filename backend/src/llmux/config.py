@@ -10,3 +10,7 @@ class Settings(BaseSettings):
     # No default on purpose: the server must not start without one.
     admin_token: SecretStr = Field(min_length=16)
     database_url: str = "sqlite:///llmux.db"
+
+    ollama_url: str = "http://localhost:11434"
+    # The real model behind llmux-embed.
+    embed_model: str = "qwen3-embedding:0.6b"
