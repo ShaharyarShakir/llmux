@@ -12,5 +12,6 @@ class Settings(BaseSettings):
     database_url: str = "sqlite:///llmux.db"
 
     ollama_url: str = "http://localhost:11434"
-    # The real model behind llmux-embed.
+    # The real models behind llmux-chat and llmux-embed.
+    chat_model: str = "qwen3:1.7b"
     embed_model: str = "qwen3-embedding:0.6b"

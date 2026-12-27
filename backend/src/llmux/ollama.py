@@ -1,6 +1,9 @@
 """Client for an Ollama backend, through its OpenAI-compatible API."""
 
+import json
 import logging
+from collections.abc import AsyncIterator, Iterator
+from contextlib import contextmanager
 from typing import Any
 
 import httpx
@@ -11,6 +14,9 @@ logger = logging.getLogger(__name__)
 
 # Reading is slow on purpose: a CPU backend may first have to load the model.
 TIMEOUT = httpx.Timeout(10, connect=3, read=120)
+# A reply that is not streamed sends nothing until it is complete, which takes minutes
+# on a CPU. This matches the OpenAI SDKs' own default.
+WHOLE_REPLY_TIMEOUT = httpx.Timeout(10, connect=3, read=600)
 
 
 def create_client(base_url: str) -> httpx.AsyncClient:
@@ -18,11 +24,90 @@ def create_client(base_url: str) -> httpx.AsyncClient:
 
 
 async def post(
-    client: httpx.AsyncClient, path: str, payload: dict[str, Any]
+    client: httpx.AsyncClient,
+    path: str,
+    payload: dict[str, Any],
+    timeout: httpx.Timeout = TIMEOUT,
 ) -> dict[str, Any]:
     """Send JSON and return the reply. Backend failures become errors for our client."""
+    request = client.build_request("POST", path, json=payload, timeout=timeout)
+    with _backend_errors(client, path):
+        response = await _send(client, request)
+    _check_status(response, payload["model"])
     try:
-        response = await client.post(path, json=payload)
+        return response.json()
+    except ValueError:
+        logger.warning("Ollama replied with invalid JSON: %.500s", response.text)
+        raise _backend_failed() from None
+
+
+async def stream(
+    client: httpx.AsyncClient, path: str, payload: dict[str, Any]
+) -> AsyncIterator[dict[str, Any]]:
+    """Send JSON and yield each event of the streamed reply.
+
+    Closing or cancelling this closes the connection, which makes Ollama stop generating.
+    """
+    request = client.build_request("POST", path, json=payload)
+    with _backend_errors(client, path):
+        response = await _send(client, request, stream=True)
+        try:
+            if not response.is_success:
+                await response.aread()
+                _check_status(response, payload["model"])
+            async for data in _sse_data(response):
+                if data == b"[DONE]":
+                    return
+                yield _parse_event(data)
+        finally:
+            await response.aclose()
+    logger.warning("Ollama ended a stream without [DONE]")
+    raise _backend_failed()
+
+
+async def _send(
+    client: httpx.AsyncClient, request: httpx.Request, *, stream: bool = False
+) -> httpx.Response:
+    """Retry once if the connection fails. Our client has seen nothing yet, so it is safe.
+
+    A slow reply is not retried: that would only add load to a busy backend.
+    """
+    try:
+        return await client.send(request, stream=stream)
+    except (
+        httpx.ConnectTimeout,
+        httpx.NetworkError,
+        httpx.RemoteProtocolError,
+    ) as exc:
+        logger.warning("Retrying after a failed request to Ollama: %r", exc)
+        return await client.send(request, stream=stream)
+
+
+async def _sse_data(response: httpx.Response) -> AsyncIterator[bytes]:
+    # Not aiter_lines(): it also splits on Unicode line breaks inside the JSON.
+    buffer = b""
+    async for chunk in response.aiter_bytes():
+        *lines, buffer = (buffer + chunk).split(b"\n")
+        for line in lines:
+            if line.startswith(b"data:"):
+                yield line.removeprefix(b"data:").strip()
+
+
+def _parse_event(data: bytes) -> dict[str, Any]:
+    try:
+        event = json.loads(data)
+    except ValueError:
+        event = None
+    if not isinstance(event, dict) or "error" in event:
+        logger.warning("Ollama failed during a stream: %.500r", data)
+        raise _backend_failed()
+    return event
+
+
+@contextmanager
+def _backend_errors(client: httpx.AsyncClient, path: str) -> Iterator[None]:
+    try:
+        yield
     except httpx.ConnectTimeout, httpx.ConnectError:
         logger.warning("Cannot connect to Ollama at %s", client.base_url)
         raise APIError(503, "No healthy backend", code="backend_unavailable") from None
@@ -31,23 +116,27 @@ async def post(
         raise APIError(504, "The backend timed out", code="backend_timeout") from None
     except httpx.RequestError as exc:
         logger.warning("Request to Ollama failed: %r", exc)
-        raise APIError(502, "The backend failed", code="backend_error") from None
+        raise _backend_failed() from None
 
+
+def _backend_failed() -> APIError:
+    return APIError(502, "The backend failed", code="backend_error")
+
+
+def _check_status(response: httpx.Response, model: str) -> None:
+    if response.is_success:
+        return
     if response.status_code == 400:
         raise APIError(400, _error_message(response))
     if response.status_code == 404:
         # Our setup is wrong, not the client's request, so this is not a 404 for them.
         logger.error(
             "Ollama has no model %(model)s. Run: ollama pull %(model)s",
-            {"model": payload["model"]},
+            {"model": model},
         )
         raise APIError(503, "No healthy backend", code="backend_unavailable")
-    try:
-        response.raise_for_status()
-        return response.json()
-    except httpx.HTTPStatusError, ValueError:
-        logger.warning("Ollama replied %s: %.500s", response.status_code, response.text)
-        raise APIError(502, "The backend failed", code="backend_error") from None
+    logger.warning("Ollama replied %s: %.500s", response.status_code, response.text)
+    raise _backend_failed()
 
 
 def _error_message(response: httpx.Response) -> str:

@@ -21,7 +21,12 @@ def embed(client: TestClient, **body: object) -> httpx.Response:
 
 
 @pytest.mark.parametrize(
-    ("method", "path"), [("GET", "/v1/models"), ("POST", "/v1/embeddings")]
+    ("method", "path"),
+    [
+        ("GET", "/v1/models"),
+        ("POST", "/v1/embeddings"),
+        ("POST", "/v1/chat/completions"),
+    ],
 )
 def test_needs_an_api_key(client: TestClient, method: str, path: str) -> None:
     response = client.request(method, path)
@@ -91,7 +96,7 @@ def test_unsupported_input_is_one_clear_400(
 def test_backend_failures(
     api_client: TestClient, backend: httpx.Response | Exception, status: int, code: str
 ) -> None:
-    respx.post(EMBEDDINGS_URL).mock(side_effect=[backend])
+    respx.post(EMBEDDINGS_URL).mock(side_effect=[backend, backend])
 
     response = embed(api_client)
 

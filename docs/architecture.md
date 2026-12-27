@@ -17,7 +17,7 @@ Backend priority: GPU first, local CPU last.
 
 ## Transport
 HTTP + SSE for the public API and for talking to Ollama: OpenAI clients expect it.
-Reliability comes from timeouts, retry before the first byte, health checks, and cancelling
+Reliability comes from timeouts, one retry if the connection fails before the first byte, health checks, and cancelling
 the backend call when the client disconnects. Later: a WebSocket link where Colab connects
 out to the gateway, replacing the tunnel.
 
