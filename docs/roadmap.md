@@ -16,4 +16,5 @@
 - [x] Streamed tool calls
 - [x] Rate limits and usage
 
-Before phase 2: test SSE through the Colab tunnel (`docs/colab.md`).
+Before phase 2: SSE through a Cloudflare quick tunnel fails (buffered). Test the alternatives
+in `docs/colab.md` and pick one.

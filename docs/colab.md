@@ -15,6 +15,14 @@ would break streaming. Test with a tiny SSE endpoint first. If it fails, try Tai
 joins the tailnet with an auth key; Colab has no kernel network device, so test that too), then
 a named Cloudflare tunnel or ngrok.
 
+**Result (2026-12-27): a quick tunnel buffers SSE.** A 5-event endpoint, one event per second,
+arrives instantly and directly but in one burst at the end through `cloudflared tunnel --url`
+(QUIC and `--protocol http2` alike, with and without 8 KB of padding per event). The test ran
+from a dev machine, not Colab, but the buffering is at the Cloudflare edge, so Colab will
+behave the same. A quick tunnel cannot carry live token streaming. Still to test: Tailscale,
+a named tunnel, ngrok. Until one passes, the gateway should read a tunnelled backend's whole
+reply (as it already does for tool calls) and say so in the docs.
+
 Allow a manual override. Keep models loaded between requests; use flash attention and KV
 cache quantisation to fit the GPU. Secrets (registration token, tunnel settings) come from
 Colab Secrets, never from the notebook text. Sessions disconnect: the gateway must cope.
