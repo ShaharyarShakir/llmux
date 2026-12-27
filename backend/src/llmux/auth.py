@@ -49,3 +49,18 @@ def require_api_key(request: Request, bearer: Bearer) -> APIKey:
         if key and key.revoked_at is None:
             return key
     raise _unauthorized("Invalid API key", "invalid_api_key")
+
+
+def enforce_rate_limit(
+    request: Request, key: Annotated[APIKey, Depends(require_api_key)]
+) -> APIKey:
+    assert key.id is not None
+    retry_after = request.app.state.rate_limiter.check(key.id)
+    if retry_after is not None:
+        raise APIError(
+            429,
+            "Rate limit exceeded. Try again later.",
+            code="rate_limit_exceeded",
+            headers={"Retry-After": str(retry_after)},
+        )
+    return key

@@ -5,11 +5,11 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, StringConstraints
-from sqlmodel import Session, col, select
+from sqlmodel import Session, col, func, select
 
 from llmux.auth import generate_key, hash_key, require_admin
 from llmux.errors import APIError
-from llmux.models import APIKey, unix_now
+from llmux.models import APIKey, Usage, unix_now
 
 router = APIRouter(
     prefix="/admin/api", tags=["admin"], dependencies=[Depends(require_admin)]
@@ -69,3 +69,37 @@ def revoke_key(key_id: int, session: DB) -> None:
         row.revoked_at = unix_now()
         session.add(row)
         session.commit()
+
+
+class UsageTotal(BaseModel):
+    key_id: int | None
+    model: str
+    requests: int
+    prompt_tokens: int
+    completion_tokens: int
+
+
+@router.get("/usage")
+def get_usage(session: DB, since: int | None = None) -> list[UsageTotal]:
+    """Totals per key and model. `since` is Unix seconds; omit it for all time."""
+    query = select(
+        Usage.key_id,
+        Usage.model,
+        func.count(),
+        func.sum(Usage.prompt_tokens),
+        func.sum(Usage.completion_tokens),
+    ).group_by(Usage.key_id, Usage.model)
+    if since is not None:
+        query = query.where(Usage.created_at >= since)
+    return [
+        UsageTotal(
+            key_id=key_id,
+            model=model,
+            requests=requests,
+            prompt_tokens=prompt,
+            completion_tokens=completion,
+        )
+        for key_id, model, requests, prompt, completion in session.exec(
+            query.order_by(Usage.key_id, Usage.model)
+        )
+    ]
