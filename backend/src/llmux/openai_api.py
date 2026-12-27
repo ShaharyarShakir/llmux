@@ -2,7 +2,7 @@
 
 import asyncio
 import json
-from collections.abc import AsyncIterator, Coroutine
+from collections.abc import AsyncIterator, Callable, Coroutine
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, Request
@@ -10,12 +10,13 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, WrapValidator
 from pydantic_core import PydanticCustomError
 
-from llmux import ollama
-from llmux.auth import require_api_key
+from llmux import ollama, usage
+from llmux.auth import enforce_rate_limit
 from llmux.errors import APIError, error_body
+from llmux.models import APIKey
 
 router = APIRouter(
-    prefix="/v1", tags=["openai"], dependencies=[Depends(require_api_key)]
+    prefix="/v1", tags=["openai"], dependencies=[Depends(enforce_rate_limit)]
 )
 
 # llmux-vision joins this list when a backend can serve it.
@@ -69,7 +70,9 @@ class ChatRequest(BaseModel):
 
 @router.post("/chat/completions", response_model=None)
 async def create_chat_completion(
-    body: ChatRequest, request: Request
+    body: ChatRequest,
+    request: Request,
+    key: Annotated[APIKey, Depends(enforce_rate_limit)],
 ) -> dict[str, Any] | StreamingResponse:
     _require_model(body.model, CHAT_ALIAS, "chat")
     state = request.app.state
@@ -82,7 +85,9 @@ async def create_chat_completion(
     path = "/v1/chat/completions"
     if not body.stream:
         work = ollama.post(state.ollama, path, payload, ollama.WHOLE_REPLY_TIMEOUT)
-        return await _unless_disconnected(request, work) | {"model": body.model}
+        reply = await _unless_disconnected(request, work)
+        usage.record(state.engine, key.id, body.model, reply.get("usage"))
+        return reply | {"model": body.model}
 
     if payload.get("tools"):
         # Agents loop on split tool calls: read the whole reply, then send it as chunks.
@@ -91,12 +96,26 @@ async def create_chat_completion(
         whole.pop("stream_options", None)
         work = ollama.post(state.ollama, path, whole, ollama.WHOLE_REPLY_TIMEOUT)
         reply = await _unless_disconnected(request, work)
+        usage.record(state.engine, key.id, body.model, reply.get("usage"))
         return _event_stream(_as_chunks(reply, body.model, bool(include_usage)))
 
+    # Ask for the token counts even if the client did not, so they can be recorded.
+    wanted = (payload.get("stream_options") or {}).get("include_usage")
+    payload["stream_options"] = (payload.get("stream_options") or {}) | {
+        "include_usage": True
+    }
     events = ollama.stream(state.ollama, path, payload)
     # Wait for the first event, so that an early failure still gets a real status code.
     first = await _unless_disconnected(request, anext(events, None))
-    return _event_stream(_sse(first, events, body.model))
+    return _event_stream(
+        _sse(
+            first,
+            events,
+            body.model,
+            bool(wanted),
+            lambda counts: usage.record(state.engine, key.id, body.model, counts),
+        )
+    )
 
 
 def _event_stream(body: AsyncIterator[str]) -> StreamingResponse:
@@ -143,18 +162,33 @@ async def _as_chunks(
 
 
 async def _sse(
-    first: dict[str, Any] | None, events: AsyncIterator[dict[str, Any]], model: str
+    first: dict[str, Any] | None,
+    events: AsyncIterator[dict[str, Any]],
+    model: str,
+    client_wants_usage: bool,
+    on_usage: Callable[[Any], None],
 ) -> AsyncIterator[str]:
     try:
-        if first is not None:
-            yield _sse_event(first | {"model": model})
-        async for event in events:
+        async for event in _prepend(first, events):
+            if event.get("usage"):
+                on_usage(event["usage"])
+                if not client_wants_usage and not event.get("choices"):
+                    continue  # the client did not ask for this event
             yield _sse_event(event | {"model": model})
     except APIError as exc:
         # The 200 is already sent. The SDKs raise when they see an error event.
         yield _sse_event(error_body(exc.status_code, exc.detail, code=exc.code))
         return
     yield "data: [DONE]\n\n"
+
+
+async def _prepend(
+    first: dict[str, Any] | None, rest: AsyncIterator[dict[str, Any]]
+) -> AsyncIterator[dict[str, Any]]:
+    if first is not None:
+        yield first
+    async for event in rest:
+        yield event
 
 
 def _sse_event(data: dict[str, Any]) -> str:
@@ -183,11 +217,16 @@ class EmbeddingRequest(BaseModel):
 
 
 @router.post("/embeddings")
-async def create_embeddings(body: EmbeddingRequest, request: Request) -> dict[str, Any]:
+async def create_embeddings(
+    body: EmbeddingRequest,
+    request: Request,
+    key: Annotated[APIKey, Depends(enforce_rate_limit)],
+) -> dict[str, Any]:
     _require_model(body.model, EMBED_ALIAS, "embeddings")
     state = request.app.state
     payload = body.model_dump(exclude_none=True) | {"model": state.settings.embed_model}
     reply = await _unless_disconnected(
         request, ollama.post(state.ollama, "/v1/embeddings", payload)
     )
+    usage.record(state.engine, key.id, body.model, reply.get("usage"))
     return reply | {"model": body.model}

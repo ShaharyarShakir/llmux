@@ -10,6 +10,7 @@ from sqlmodel import Session, SQLModel, create_engine, select
 from llmux import admin, ollama, openai_api
 from llmux.config import Settings
 from llmux.errors import error_response, install_error_handlers
+from llmux.ratelimit import RateLimiter
 
 logger = logging.getLogger(__name__)
 
@@ -21,6 +22,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     SQLModel.metadata.create_all(engine)
     app.state.settings = settings
     app.state.engine = engine
+    app.state.rate_limiter = RateLimiter(settings.rate_limit_per_minute)
     async with ollama.create_client(settings.ollama_url) as app.state.ollama:
         yield
     engine.dispose()

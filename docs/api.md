@@ -34,6 +34,15 @@ OpenAI's shape: `{"error": {"message": "...", "type": "...", "param": null, "cod
 401 bad key (code `invalid_api_key`) or admin token (`invalid_admin_token`). 429 rate limited, with `Retry-After`. 503 no healthy backend.
 404 unknown model (`model_not_found`). 502 the backend failed. 504 the backend timed out.
 
+## Rate limits and usage
+Each API key gets `LLMUX_RATE_LIMIT_PER_MINUTE` requests (default 60, 0 turns it off) in any
+sliding 60 s. Over that, 429 `rate_limit_exceeded` with `Retry-After` in seconds. The counter
+is in memory: it resets on restart and is per process.
+Every served request stores its token counts (key, alias, prompt, completion). Streams ask
+the backend for them even if the client did not, and the extra event is dropped. A stream the
+client abandons is not recorded. `GET /admin/api/usage?since=<unix seconds>` returns totals
+per key and alias.
+
 ## Chat
 llmux checks `model`, `messages` and `stream`; everything else goes to the backend as is.
 `max_completion_tokens` is sent as `max_tokens`, the only name Ollama knows.
