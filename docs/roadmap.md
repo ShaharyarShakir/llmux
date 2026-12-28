@@ -16,4 +16,11 @@
 - [x] Streamed tool calls
 - [x] Rate limits and usage
 
-Phase 2 tunnel: ngrok (streams SSE; a Cloudflare quick tunnel buffers it). See `docs/colab.md`.
+Phase 2, one PR per step:
+
+- [x] Colab notebook (not yet run on a real GPU)
+- [ ] Backend registration and heartbeat
+- [ ] Failover
+- [ ] Benchmark
+
+Tunnel: ngrok (streams SSE; a Cloudflare quick tunnel buffers it). See `docs/colab.md`.
