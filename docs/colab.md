@@ -1,7 +1,7 @@
 # Colab notebook (`notebooks/llmux_backend.ipynb`)
 
 Steps: detect the GPU, choose models by memory, install and start Ollama, load the chat and
-embedding models, open a Cloudflare quick tunnel, register the tunnel URL with the gateway
+embedding models, open an ngrok tunnel, register the tunnel URL with the gateway
 and keep sending heartbeats.
 
 | GPU (memory) | Chat model | Context |

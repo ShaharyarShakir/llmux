@@ -9,6 +9,8 @@ class Settings(BaseSettings):
 
     # No default on purpose: the server must not start without one.
     admin_token: SecretStr = Field(min_length=16)
+    # Colab sessions register with this. Unset turns registration off.
+    registration_token: SecretStr | None = Field(default=None, min_length=16)
     database_url: str = "sqlite:///llmux.db"
 
     # Requests per minute for each API key. 0 turns the limit off.

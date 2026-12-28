@@ -8,6 +8,7 @@ The shell hook points uv at the Nix Python (`UV_PYTHON_DOWNLOADS=never`) and tel
 packages are missing: `cd backend && uv sync`, `cd web && pnpm install`.
 
 The backend needs `LLMUX_ADMIN_TOKEN` in `.env` at the repo root (see `docs/api.md`).
+`LLMUX_REGISTRATION_TOKEN` is optional: set it to let a Colab GPU register.
 `LLMUX_DATABASE_URL` is optional and defaults to `sqlite:///llmux.db`.
 `LLMUX_OLLAMA_URL` is optional and defaults to `http://localhost:11434`.
 

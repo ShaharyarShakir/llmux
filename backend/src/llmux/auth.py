@@ -1,4 +1,4 @@
-"""Bearer checks: the admin token for /admin/api, API keys for /v1."""
+"""Bearer checks: admin token, registration token and, for /v1, API keys."""
 
 import hashlib
 import secrets
@@ -37,6 +37,15 @@ def require_admin(request: Request, bearer: Bearer) -> None:
     given = bearer.credentials if bearer else ""
     if not secrets.compare_digest(given.encode(), expected.encode()):
         raise _unauthorized("Invalid admin token", "invalid_admin_token")
+
+
+def require_registration_token(request: Request, bearer: Bearer) -> None:
+    expected = request.app.state.settings.registration_token
+    given = bearer.credentials if bearer else ""
+    if expected is None or not secrets.compare_digest(
+        given.encode(), expected.get_secret_value().encode()
+    ):
+        raise _unauthorized("Invalid registration token", "invalid_registration_token")
 
 
 def require_api_key(request: Request, bearer: Bearer) -> APIKey:
