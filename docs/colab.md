@@ -19,9 +19,14 @@ a named Cloudflare tunnel or ngrok.
 arrives instantly and directly but in one burst at the end through `cloudflared tunnel --url`
 (QUIC and `--protocol http2` alike, with and without 8 KB of padding per event). The test ran
 from a dev machine, not Colab, but the buffering is at the Cloudflare edge, so Colab will
-behave the same. A quick tunnel cannot carry live token streaming. Still to test: Tailscale,
-a named tunnel, ngrok. Until one passes, the gateway should read a tunnelled backend's whole
-reply (as it already does for tool calls) and say so in the docs.
+behave the same. A quick tunnel cannot carry live token streaming.
+
+**ngrok streams SSE: use it.** Same endpoint, same day, free plan, `ngrok http <port>`: the
+events arrived one second apart on both runs. Also tested from a dev machine, not Colab. The
+notebook reads the authtoken from Colab Secrets. The free URL can change between sessions,
+which registration already covers. Check the free plan's request and bandwidth limits
+before benchmarking through it. A Tailscale test was inconclusive (the tailnet's ACL blocked
+the test nodes); a named Cloudflare tunnel is untested.
 
 Allow a manual override. Keep models loaded between requests; use flash attention and KV
 cache quantisation to fit the GPU. Secrets (registration token, tunnel settings) come from

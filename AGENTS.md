@@ -17,7 +17,7 @@ DevOps). Clarity and measurable results matter more than scale.
 Latest stable versions of everything. Scaffold with the official tools.
 Python (currently 3.15) with **uv**; FastAPI (use the FastAPI CLI), httpx, Pydantic v2,
 SQLModel on SQLite, prometheus-client; tests pytest + respx; lint ruff.
-Web: React + TS + Vite with **pnpm**. Backends: Ollama first. Tunnel: Cloudflare.
+Web: React + TS + Vite with **pnpm**. Backends: Ollama first. Tunnel: ngrok.
 Never use pip, npm or yarn.
 
 ## Commands
