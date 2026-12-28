@@ -16,4 +16,4 @@
 - [x] Streamed tool calls
 - [x] Rate limits and usage
 
-Before phase 2: test SSE through the Colab tunnel (`docs/colab.md`).
+Phase 2 tunnel: ngrok (streams SSE; a Cloudflare quick tunnel buffers it). See `docs/colab.md`.
