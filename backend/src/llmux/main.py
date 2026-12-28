@@ -23,6 +23,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.settings = settings
     app.state.engine = engine
     app.state.rate_limiter = RateLimiter(settings.rate_limit_per_minute)
+    app.state.failed_backends = set()
+    app.state.on_gpu = False
     async with ollama.create_client(settings.ollama_url) as app.state.ollama:
         yield
     engine.dispose()

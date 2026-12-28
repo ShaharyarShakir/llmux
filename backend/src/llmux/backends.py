@@ -2,7 +2,7 @@
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 from pydantic import AnyHttpUrl, BaseModel, Field, StringConstraints
 from sqlalchemy.dialects.sqlite import insert
 
@@ -33,12 +33,14 @@ class Registration(BaseModel):
     context_length: Annotated[int, Field(gt=0)]
 
 
-def is_healthy(last_seen_at: int) -> bool:
-    return unix_now() - last_seen_at < DOWN_AFTER_SECONDS
+def is_healthy(backend: Backend, failed: set[str]) -> bool:
+    """`failed` holds the backends a request could not use since their last heartbeat."""
+    fresh = unix_now() - backend.last_seen_at < DOWN_AFTER_SECONDS
+    return fresh and backend.name not in failed
 
 
 @router.post("/register", status_code=204)
-def register(body: Registration, session: DB) -> None:
+def register(body: Registration, session: DB, request: Request) -> None:
     """Create the backend, or refresh it: the heartbeat is this same request."""
     values = body.model_dump() | {
         "url": str(body.url).rstrip("/"),
@@ -51,3 +53,4 @@ def register(body: Registration, session: DB) -> None:
         .on_conflict_do_update(index_elements=["name"], set_=values)
     )
     session.commit()
+    request.app.state.failed_backends.discard(body.name)

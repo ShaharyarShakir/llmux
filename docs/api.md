@@ -36,8 +36,10 @@ The gateway sends `token` as the bearer token on every request to that backend. 
 is, because the gateway must send it, and no endpoint returns it.
 
 `GET /admin/api/backends` lists backends with `healthy`, which is false after 90 s without a
-heartbeat (three missed). Requests are not routed to registered backends yet: that comes with
-failover.
+heartbeat (three missed), or after a request to it fails, until its next heartbeat.
+
+Chat and embeddings go to a healthy backend first and to the local Ollama otherwise. Embeddings
+only go to a backend whose `embed_model` is the gateway's `LLMUX_EMBED_MODEL`.
 
 ## Model aliases
 Clients ask for stable names: `llmux-chat`, `llmux-embed`, `llmux-vision`. llmux maps each
