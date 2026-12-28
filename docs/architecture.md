@@ -14,6 +14,8 @@ Backends register and send a heartbeat every 30 s. A backend is down after 2-3
 missed heartbeats, or immediately when a connection to it fails. When the GPU backend is
 down, fall back to the local model and say so in logs and UI.
 Backend priority: GPU first, local CPU last.
+A request moves to the next backend on a connection failure or an error reply, but only while
+the client has been sent nothing. A 400 (the client's fault) and a read timeout do not move it.
 
 ## Transport
 HTTP + SSE for the public API and for talking to Ollama: OpenAI clients expect it.

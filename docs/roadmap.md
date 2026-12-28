@@ -20,7 +20,7 @@ Phase 2, one PR per step:
 
 - [x] Colab notebook (not yet run on a real GPU)
 - [x] Backend registration and heartbeat
-- [ ] Failover
+- [x] Failover
 - [ ] Benchmark
 
 Tunnel: ngrok (streams SSE; a Cloudflare quick tunnel buffers it). See `docs/colab.md`.

@@ -1,4 +1,7 @@
-"""Client for an Ollama backend, through its OpenAI-compatible API."""
+"""Client for Ollama backends, through their OpenAI-compatible API.
+
+`path` is relative to the local Ollama, or a full URL for a remote backend.
+"""
 
 import json
 import logging
@@ -28,10 +31,13 @@ async def post(
     path: str,
     payload: dict[str, Any],
     timeout: httpx.Timeout = TIMEOUT,
+    headers: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     """Send JSON and return the reply. Backend failures become errors for our client."""
-    request = client.build_request("POST", path, json=payload, timeout=timeout)
-    with _backend_errors(client, path):
+    request = client.build_request(
+        "POST", path, json=payload, timeout=timeout, headers=headers
+    )
+    with _backend_errors(request.url):
         response = await _send(client, request)
     _check_status(response, payload["model"])
     try:
@@ -42,14 +48,17 @@ async def post(
 
 
 async def stream(
-    client: httpx.AsyncClient, path: str, payload: dict[str, Any]
+    client: httpx.AsyncClient,
+    path: str,
+    payload: dict[str, Any],
+    headers: dict[str, str] | None = None,
 ) -> AsyncIterator[dict[str, Any]]:
     """Send JSON and yield each event of the streamed reply.
 
     Closing or cancelling this closes the connection, which makes Ollama stop generating.
     """
-    request = client.build_request("POST", path, json=payload)
-    with _backend_errors(client, path):
+    request = client.build_request("POST", path, json=payload, headers=headers)
+    with _backend_errors(request.url):
         response = await _send(client, request, stream=True)
         try:
             if not response.is_success:
@@ -105,14 +114,14 @@ def _parse_event(data: bytes) -> dict[str, Any]:
 
 
 @contextmanager
-def _backend_errors(client: httpx.AsyncClient, path: str) -> Iterator[None]:
+def _backend_errors(url: httpx.URL) -> Iterator[None]:
     try:
         yield
     except httpx.ConnectTimeout, httpx.ConnectError:
-        logger.warning("Cannot connect to Ollama at %s", client.base_url)
+        logger.warning("Cannot connect to Ollama at %s", url)
         raise APIError(503, "No healthy backend", code="backend_unavailable") from None
     except httpx.TimeoutException:
-        logger.warning("Ollama timed out on %s", path)
+        logger.warning("Ollama timed out on %s", url)
         raise APIError(504, "The backend timed out", code="backend_timeout") from None
     except httpx.RequestError as exc:
         logger.warning("Request to Ollama failed: %r", exc)
@@ -131,7 +140,7 @@ def _check_status(response: httpx.Response, model: str) -> None:
     if response.status_code == 404:
         # Our setup is wrong, not the client's request, so this is not a 404 for them.
         logger.error(
-            "Ollama has no model %(model)s. Run: ollama pull %(model)s",
+            "Backend replied 404 for %(model)s. If local, run: ollama pull %(model)s",
             {"model": model},
         )
         raise APIError(503, "No healthy backend", code="backend_unavailable")

@@ -2,7 +2,7 @@
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, StringConstraints
 from sqlmodel import col, func, select
 
@@ -78,11 +78,14 @@ class BackendInfo(BaseModel):
 
 
 @router.get("/backends")
-def list_backends(session: DB) -> list[BackendInfo]:
+def list_backends(session: DB, request: Request) -> list[BackendInfo]:
     """Every backend that ever registered, the most recently seen first."""
     rows = session.exec(select(Backend).order_by(col(Backend.last_seen_at).desc()))
     return [
-        BackendInfo(**row.model_dump(), healthy=is_healthy(row.last_seen_at))
+        BackendInfo(
+            **row.model_dump(),
+            healthy=is_healthy(row, request.app.state.failed_backends),
+        )
         for row in rows
     ]
 

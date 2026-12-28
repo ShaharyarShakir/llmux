@@ -10,7 +10,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, WrapValidator
 from pydantic_core import PydanticCustomError
 
-from llmux import ollama, usage
+from llmux import ollama, routing, usage
 from llmux.auth import enforce_rate_limit
 from llmux.errors import APIError, error_body
 from llmux.models import APIKey
@@ -77,36 +77,56 @@ async def create_chat_completion(
     _require_model(body.model, CHAT_ALIAS, "chat")
     state = request.app.state
     # exclude_unset, not exclude_none: `"content": null` is valid in a message.
-    payload = body.model_dump(exclude_unset=True) | {"model": state.settings.chat_model}
+    payload = body.model_dump(exclude_unset=True)
     # Ollama knows only the older name; LangChain sends the newer one.
     if (limit := payload.pop("max_completion_tokens", None)) is not None:
         payload["max_tokens"] = limit
 
     path = "/v1/chat/completions"
-    if not body.stream:
-        work = ollama.post(state.ollama, path, payload, ollama.WHOLE_REPLY_TIMEOUT)
-        reply = await _unless_disconnected(request, work)
-        usage.record(state.engine, key.id, body.model, reply.get("usage"))
-        return reply | {"model": body.model}
+    # Agents loop on split tool calls: read the whole reply, then send it as chunks.
+    if not body.stream or payload.get("tools"):
+        include_usage = (payload.get("stream_options") or {}).get("include_usage")
+        if body.stream:
+            payload["stream"] = False
+            payload.pop("stream_options", None)
 
-    if payload.get("tools"):
-        # Agents loop on split tool calls: read the whole reply, then send it as chunks.
-        whole = payload | {"stream": False}
-        include_usage = (payload.pop("stream_options", None) or {}).get("include_usage")
-        whole.pop("stream_options", None)
-        work = ollama.post(state.ollama, path, whole, ollama.WHOLE_REPLY_TIMEOUT)
-        reply = await _unless_disconnected(request, work)
+        def ask(target: routing.Target) -> Coroutine[Any, Any, dict[str, Any]]:
+            return ollama.post(
+                state.ollama,
+                target.url + path,
+                payload | {"model": target.chat_model},
+                ollama.WHOLE_REPLY_TIMEOUT,
+                target.headers,
+            )
+
+        work = routing.with_failover(state, routing.targets(state), ask)
+        reply, _ = await _unless_disconnected(request, work)
         usage.record(state.engine, key.id, body.model, reply.get("usage"))
-        return _event_stream(_as_chunks(reply, body.model, bool(include_usage)))
+        if body.stream:
+            return _event_stream(_as_chunks(reply, body.model, bool(include_usage)))
+        return reply | {"model": body.model}
 
     # Ask for the token counts even if the client did not, so they can be recorded.
     wanted = (payload.get("stream_options") or {}).get("include_usage")
     payload["stream_options"] = (payload.get("stream_options") or {}) | {
         "include_usage": True
     }
-    events = ollama.stream(state.ollama, path, payload)
-    # Wait for the first event, so that an early failure still gets a real status code.
-    first = await _unless_disconnected(request, anext(events, None))
+
+    async def open_stream(
+        target: routing.Target,
+    ) -> tuple[dict[str, Any] | None, AsyncIterator[dict[str, Any]]]:
+        events = ollama.stream(
+            state.ollama,
+            target.url + path,
+            payload | {"model": target.chat_model},
+            target.headers,
+        )
+        # Wait for the first event, so that an early failure can still fail over,
+        # or else get a real status code.
+        return await anext(events, None), events
+
+    work = routing.with_failover(state, routing.targets(state), open_stream)
+    (first, events), target = await _unless_disconnected(request, work)
     return _event_stream(
         _sse(
             first,
@@ -114,6 +134,7 @@ async def create_chat_completion(
             body.model,
             bool(wanted),
             lambda counts: usage.record(state.engine, key.id, body.model, counts),
+            lambda error: routing.mark_failed(state, target, error),
         )
     )
 
@@ -167,6 +188,7 @@ async def _sse(
     model: str,
     client_wants_usage: bool,
     on_usage: Callable[[Any], None],
+    on_error: Callable[[APIError], None],
 ) -> AsyncIterator[str]:
     try:
         async for event in _prepend(first, events):
@@ -177,6 +199,7 @@ async def _sse(
             yield _sse_event(event | {"model": model})
     except APIError as exc:
         # The 200 is already sent. The SDKs raise when they see an error event.
+        on_error(exc)
         yield _sse_event(error_body(exc.status_code, exc.detail, code=exc.code))
         return
     yield "data: [DONE]\n\n"
@@ -224,9 +247,17 @@ async def create_embeddings(
 ) -> dict[str, Any]:
     _require_model(body.model, EMBED_ALIAS, "embeddings")
     state = request.app.state
-    payload = body.model_dump(exclude_none=True) | {"model": state.settings.embed_model}
-    reply = await _unless_disconnected(
-        request, ollama.post(state.ollama, "/v1/embeddings", payload)
-    )
+    payload = body.model_dump(exclude_none=True)
+
+    def ask(target: routing.Target) -> Coroutine[Any, Any, dict[str, Any]]:
+        return ollama.post(
+            state.ollama,
+            target.url + "/v1/embeddings",
+            payload | {"model": target.embed_model},
+            headers=target.headers,
+        )
+
+    work = routing.with_failover(state, routing.embed_targets(state), ask)
+    reply, _ = await _unless_disconnected(request, work)
     usage.record(state.engine, key.id, body.model, reply.get("usage"))
     return reply | {"model": body.model}
