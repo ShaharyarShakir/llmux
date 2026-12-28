@@ -1,27 +1,20 @@
 """Admin API, used by the web UI."""
 
-from collections.abc import Iterator
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends
 from pydantic import BaseModel, StringConstraints
-from sqlmodel import Session, col, func, select
+from sqlmodel import col, func, select
 
 from llmux.auth import generate_key, hash_key, require_admin
+from llmux.backends import is_healthy
+from llmux.db import DB
 from llmux.errors import APIError
-from llmux.models import APIKey, Usage, unix_now
+from llmux.models import APIKey, Backend, Usage, unix_now
 
 router = APIRouter(
     prefix="/admin/api", tags=["admin"], dependencies=[Depends(require_admin)]
 )
-
-
-def get_session(request: Request) -> Iterator[Session]:
-    with Session(request.app.state.engine) as session:
-        yield session
-
-
-DB = Annotated[Session, Depends(get_session)]
 
 
 class KeyCreate(BaseModel):
@@ -69,6 +62,29 @@ def revoke_key(key_id: int, session: DB) -> None:
         row.revoked_at = unix_now()
         session.add(row)
         session.commit()
+
+
+class BackendInfo(BaseModel):
+    """Everything about a backend except its token."""
+
+    name: str
+    url: str
+    chat_model: str
+    embed_model: str
+    context_length: int
+    registered_at: int
+    last_seen_at: int
+    healthy: bool
+
+
+@router.get("/backends")
+def list_backends(session: DB) -> list[BackendInfo]:
+    """Every backend that ever registered, the most recently seen first."""
+    rows = session.exec(select(Backend).order_by(col(Backend.last_seen_at).desc()))
+    return [
+        BackendInfo(**row.model_dump(), healthy=is_healthy(row.last_seen_at))
+        for row in rows
+    ]
 
 
 class UsageTotal(BaseModel):

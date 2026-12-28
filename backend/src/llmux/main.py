@@ -7,7 +7,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.exc import SQLAlchemyError
 from sqlmodel import Session, SQLModel, create_engine, select
 
-from llmux import admin, ollama, openai_api
+from llmux import admin, backends, ollama, openai_api
 from llmux.config import Settings
 from llmux.errors import error_response, install_error_handlers
 from llmux.ratelimit import RateLimiter
@@ -31,6 +31,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 app = FastAPI(title="llmux", version="0.1.0", lifespan=lifespan)
 install_error_handlers(app)
 app.include_router(admin.router)
+app.include_router(backends.router)
 app.include_router(openai_api.router)
 
 

@@ -19,7 +19,7 @@
 Phase 2, one PR per step:
 
 - [x] Colab notebook (not yet run on a real GPU)
-- [ ] Backend registration and heartbeat
+- [x] Backend registration and heartbeat
 - [ ] Failover
 - [ ] Benchmark
 
