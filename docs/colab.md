@@ -1,14 +1,23 @@
-# Colab notebook (`notebooks/`)
+# Colab notebook (`notebooks/llmux_backend.ipynb`)
 
 Steps: detect the GPU, choose models by memory, install and start Ollama, load the chat and
 embedding models, open a Cloudflare quick tunnel, register the tunnel URL with the gateway
 and keep sending heartbeats.
 
-| GPU | Chat model tier |
-|---|---|
-| A100 | largest (about 27B), long context |
-| L4 | about 12B |
-| T4 | same model, smaller context window |
+| GPU (memory) | Chat model | Context |
+|---|---|---|
+| A100 (35 GB+) | `qwen3.5:27b` | 32k |
+| L4 (20 GB+) | `qwen3.5:9b` | 32k |
+| T4 (12 GB+) | `qwen3.5:9b` | 8k |
+
+`CHAT_MODEL_OVERRIDE` and `CONTEXT_OVERRIDE` in the first cell replace the choice. The
+embedding model is `qwen3-embedding:0.6b` on every backend: vectors from different models
+do not mix.
+
+**The tunnel is locked.** Ollama has no authentication, so an ngrok Traffic Policy allows only
+`/v1/` requests with `Authorization: Bearer <backend token>`. The notebook checks this through
+the public URL and closes the tunnel if the check fails. In CEL, use `hasReqHeader` /
+`getReqHeader`: `req.headers` keys are lowercased.
 
 **Tunnel: test before building on it.** Cloudflare quick tunnels may not support SSE, which
 would break streaming. Test with a tiny SSE endpoint first. If it fails, try Tailscale (Colab
@@ -28,6 +37,6 @@ which registration already covers. Check the free plan's request and bandwidth l
 before benchmarking through it. A Tailscale test was inconclusive (the tailnet's ACL blocked
 the test nodes); a named Cloudflare tunnel is untested.
 
-Allow a manual override. Keep models loaded between requests; use flash attention and KV
-cache quantisation to fit the GPU. Secrets (registration token, tunnel settings) come from
-Colab Secrets, never from the notebook text. Sessions disconnect: the gateway must cope.
+Models stay loaded between requests, with flash attention and a `q8_0` KV cache to fit the
+GPU. Secrets (tunnel, registration and backend tokens) come from Colab Secrets, never from the
+notebook text. Sessions disconnect: the gateway must cope.

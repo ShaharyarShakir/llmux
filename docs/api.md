@@ -21,6 +21,17 @@ memory only, never in browser storage.
 
 Keys are `llmux_sk_` plus 256 random bits. Only the SHA-256 hash is stored. Times are Unix seconds.
 
+## Backend registration (not built yet)
+`POST /admin/api/backends/register` with the registration token. The notebook sends it every
+30 s: the heartbeat is the same request, so it must create or refresh.
+
+```json
+{"name": "colab-tesla-t4", "url": "https://....ngrok-free.app", "token": "...",
+ "chat_model": "qwen3.5:9b", "embed_model": "qwen3-embedding:0.6b", "context_length": 8192}
+```
+
+The gateway sends `token` as the bearer token on every request to that backend.
+
 ## Model aliases
 Clients ask for stable names: `llmux-chat`, `llmux-embed`, `llmux-vision`. llmux maps each
 alias to the real model the healthy backend runs, so clients never change when the GPU does.
