@@ -11,7 +11,7 @@ a local [Ollama](https://ollama.com) model when it is not.
 
 Free and cheap GPUs such as Colab's are useful but unreliable: sessions disconnect, their URLs
 change and the hardware differs from one run to the next. llmux hides that behind a stable
-API and stable model names (`llmux-chat`, `llmux-embed`, `llmux-vision`), so client code never
+API and stable model names (`llmux-chat`, `llmux-embed`), so client code never
 changes when the GPU does.
 
 It is also a learning and portfolio project in AI engineering and DevOps. Clarity and
@@ -30,8 +30,7 @@ If it disappears, requests fall back to the local model.
 
 ## What works today
 
-- OpenAI-compatible chat (streaming, tool calls, images), embeddings and model list.
-  Images need a GPU backend.
+- OpenAI-compatible chat (streaming and tool calls), embeddings and model list
 - Per-user API keys, rate limits and token usage
 - Backend registration, heartbeat and failover
 - A benchmark API: time to first token, tokens per second and behaviour under concurrency
@@ -39,6 +38,7 @@ If it disappears, requests fall back to the local model.
 
 ## What is planned
 
+- A vision model alias (`llmux-vision`)
 - An admin web UI (`web/` is still the Vite template)
 - Prometheus metrics, Docker Compose and a container image on GHCR
 - A RAG example with Qdrant, a Terraform deployment and published benchmark results
@@ -56,11 +56,12 @@ ollama pull qwen3-embedding:0.6b
 
 nix develop                   # or: direnv allow
 export LLMUX_ADMIN_TOKEN="$(openssl rand -hex 32)"
+echo "$LLMUX_ADMIN_TOKEN"     # you need it again below
 cd backend && uv sync
 uv run fastapi dev src/llmux/main.py
 ```
 
-In a second terminal, with the same `LLMUX_ADMIN_TOKEN`, create an API key:
+In a second terminal, set `LLMUX_ADMIN_TOKEN` to the same value and create an API key:
 
 ```sh
 curl http://localhost:8000/admin/api/keys \
