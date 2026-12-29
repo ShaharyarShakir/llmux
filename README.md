@@ -1,8 +1,97 @@
 # llmux
 
-An OpenAI-compatible gateway for language models: one endpoint in front of a local
-CPU model and Colab GPU sessions, with per-user API keys, failover and a built-in
-benchmark. See `AGENTS.md` for the design.
+**A self-hosted, OpenAI-compatible gateway that puts a local CPU model and Google Colab GPU
+sessions behind one endpoint.**
 
-Status: scaffolding.
-# llmux
+Apps built with the OpenAI SDKs, LangChain, LangGraph or n8n point at llmux instead of
+OpenAI. llmux sends each request to a healthy backend: a Colab GPU when one is connected,
+a local [Ollama](https://ollama.com) model when it is not.
+
+## Why
+
+Free and cheap GPUs such as Colab's are useful but unreliable: sessions disconnect, their URLs
+change and the hardware differs from one run to the next. llmux hides that behind a stable
+API and stable model names (`llmux-chat`, `llmux-embed`), so client code never
+changes when the GPU does.
+
+It is also a learning and portfolio project in AI engineering and DevOps. Clarity and
+measurable results matter more than scale.
+
+## How it works
+
+```
+                                         +--> Colab GPU (Ollama, via ngrok)   preferred
+your app --> llmux (keys, rate limits,  -+
+             usage, failover)            +--> local Ollama (CPU)              fallback
+```
+
+A Colab session registers itself with the gateway and sends a heartbeat every 30 seconds.
+If it disappears, requests fall back to the local model.
+
+## What works today
+
+- OpenAI-compatible chat (streaming and tool calls), embeddings and model list
+- Per-user API keys, rate limits and token usage
+- Backend registration, heartbeat and failover
+- A benchmark API: time to first token, tokens per second and behaviour under concurrency
+- A Colab notebook for the GPU backend (not yet run on a real GPU)
+
+## What is planned
+
+- A vision model alias (`llmux-vision`)
+- An admin web UI (`web/` is still the Vite template)
+- Prometheus metrics, Docker Compose and a container image on GHCR
+- A RAG example with Qdrant, a Terraform deployment and published benchmark results
+
+See the [roadmap](docs/roadmap.md) for the build order.
+
+## Quick start
+
+You need [Nix](https://nixos.org) for the dev shell (or your own Python 3.15 and
+[uv](https://docs.astral.sh/uv/)) and a running Ollama.
+
+```sh
+ollama pull qwen3:1.7b
+ollama pull qwen3-embedding:0.6b
+
+nix develop                   # or: direnv allow
+export LLMUX_ADMIN_TOKEN="$(python3 -c 'import secrets; print(secrets.token_hex(32))')"
+echo "$LLMUX_ADMIN_TOKEN"     # you need it again below
+cd backend && uv sync
+uv run fastapi dev src/llmux/main.py
+```
+
+In a second terminal, set `LLMUX_ADMIN_TOKEN` to the same value and create an API key:
+
+```sh
+curl http://localhost:8000/admin/api/keys \
+  -H "Authorization: Bearer $LLMUX_ADMIN_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"name": "me"}'
+```
+
+Then use any OpenAI client:
+
+```python
+from openai import OpenAI
+
+client = OpenAI(base_url="http://localhost:8000/v1", api_key="llmux_sk_...")
+reply = client.chat.completions.create(
+    model="llmux-chat",
+    messages=[{"role": "user", "content": "Hello!"}],
+)
+print(reply.choices[0].message.content)
+```
+
+## Built with
+
+Python, FastAPI, httpx, Pydantic, SQLModel on SQLite, Ollama and ngrok; React, TypeScript and
+Vite for the web UI.
+
+## Documentation
+
+- [API](docs/api.md): endpoints, auth, errors, model aliases
+- [Architecture](docs/architecture.md): request flow, failover, streaming
+- [Colab GPU backend](docs/colab.md)
+- [Benchmark](docs/benchmark.md)
+- [Development environment](docs/dev-environment.md)
