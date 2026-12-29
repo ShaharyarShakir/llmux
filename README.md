@@ -55,7 +55,7 @@ ollama pull qwen3:1.7b
 ollama pull qwen3-embedding:0.6b
 
 nix develop                   # or: direnv allow
-export LLMUX_ADMIN_TOKEN="$(openssl rand -hex 32)"
+export LLMUX_ADMIN_TOKEN="$(python3 -c 'import secrets; print(secrets.token_hex(32))')"
 echo "$LLMUX_ADMIN_TOKEN"     # you need it again below
 cd backend && uv sync
 uv run fastapi dev src/llmux/main.py
