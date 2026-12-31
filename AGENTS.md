@@ -60,4 +60,5 @@ cd web && pnpm lint && pnpm test && pnpm build     # the build is served at /ui/
 | Branches, commits, pull requests | `docs/git-workflow.md` |
 | Dev shell, direnv, tooling versions | `docs/dev-environment.md` |
 | Docker Compose and the GHCR image | `docs/docker.md` |
+| The demo video | `docs/demo-video.md` |
 | Build order and current status | `docs/roadmap.md` |

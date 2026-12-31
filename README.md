@@ -7,6 +7,11 @@ Apps built with the OpenAI SDKs, LangChain, LangGraph or n8n point at llmux inst
 OpenAI. llmux sends each request to a healthy backend: a Colab GPU when one is connected,
 a local [Ollama](https://ollama.com) model when it is not.
 
+[![The main model server is switched off, and the next answer comes from the local model](docs/images/demo.gif)](docs/demo.mp4)
+
+**[Watch the demo](docs/demo.mp4)** (63 seconds, with sound). A second model server on the same
+laptop stands in for the Colab GPU, and the waiting is sped up.
+
 ## Why
 
 Free and cheap GPUs such as Colab's are useful but unreliable: sessions disconnect, their URLs
@@ -19,14 +24,32 @@ measurable results matter more than scale.
 
 ## How it works
 
-```
-                                         +--> Colab GPU (Ollama, via ngrok)   preferred
-your app --> llmux (keys, rate limits,  -+
-             usage, failover)            +--> local Ollama (CPU)              fallback
+```mermaid
+flowchart LR
+    apps["Your apps<br/>OpenAI SDK, LangChain, n8n"]
+    ui["Admin UI<br/>React"]
+    subgraph gateway["llmux gateway (FastAPI)"]
+        checks["API key<br/>and rate limit"] --> router["Routing<br/>and failover"]
+    end
+    db[("SQLite<br/>keys, usage, backends")]
+    gpu["Colab GPU<br/>Ollama"]
+    cpu["Local CPU<br/>Ollama"]
+    prom["Prometheus"]
+
+    apps -->|"/v1"| checks
+    ui -->|"/admin/api"| gateway
+    gateway --- db
+    router -->|"1. preferred, through ngrok"| gpu
+    router -->|"2. fallback"| cpu
+    gpu -.->|"heartbeat every 30 s"| gateway
+    prom -.->|"/metrics"| gateway
 ```
 
 A Colab session registers itself with the gateway and sends a heartbeat every 30 seconds.
-If it disappears, requests fall back to the local model.
+If it disappears, requests fall back to the local model. A request that fails before any of the
+answer was sent moves to the next backend, so the app gets an answer instead of an error.
+
+![A chat answer in the admin UI, with the backend that sent it and its speed](docs/images/chat.png)
 
 ## What works today
 
@@ -56,10 +79,18 @@ T4: free Colab, `qwen3.5:9b`, through ngrok. CPU: laptop Core i5-10310U, `qwen3:
 One run on 2026-12-31, up to 128 tokens per reply. Requests queue one at a time, so more users
 wait longer while the total speed stays flat.
 
+## Limits
+
+- It is built for one person or a small team: one admin, one process and SQLite.
+- The local fallback is a much smaller model, so answers get simpler while the GPU is away.
+- Colab sessions end after 12 hours at most, often sooner. Google's
+  [rules for free Colab](https://research.google.com/colaboratory/faq.html) restrict web services
+  and use mainly through another web UI, and it can stop a session without warning. Check that
+  your use is allowed. The notebook is for experiments, not for production.
+
 ## What is planned
 
 - A vision model alias (`llmux-vision`)
-- A Terraform deployment and benchmarks on L4 and A100
 
 See the [roadmap](docs/roadmap.md) for the build order.
 
@@ -118,4 +149,5 @@ Vite for the web UI.
 - [Colab GPU backend](docs/colab.md)
 - [Benchmark](docs/benchmark.md)
 - [Docker](docs/docker.md)
+- [Demo video](docs/demo-video.md): how it was made, and a script for one with a real GPU
 - [Development environment](docs/dev-environment.md)
