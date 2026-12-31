@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 
 export type Api = {
   <T>(method: string, path: string, body?: unknown): Promise<T>
-  /** Posts `body` and yields each server-sent event until `[DONE]`. */
+  /** Posts `body` and yields each server-sent event until `[DONE]`. Throws on an error event. */
   stream: <T>(path: string, body: unknown, signal: AbortSignal) => AsyncGenerator<T>
 }
 
@@ -74,7 +74,9 @@ export function createApi(token: string, onUnauthorized?: () => void): Api {
       for (const event of events) {
         const data = event.replace(/^data: /, '')
         if (data === '[DONE]') return
-        yield JSON.parse(data)
+        const parsed = JSON.parse(data)
+        if (parsed.error) throw new Error(parsed.error.message)
+        yield parsed
       }
     }
   }

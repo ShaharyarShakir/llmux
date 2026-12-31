@@ -11,6 +11,7 @@ let backends: object[]
 let usage: object[]
 let accepted: string
 let bench: () => Response
+let chat: () => Response
 
 const reply = (status: number, body?: unknown) =>
   new Response(body === undefined ? null : JSON.stringify(body), { status })
@@ -24,6 +25,7 @@ async function answer(url: string, init: RequestInit) {
   if (call === 'GET /admin/api/backends') return reply(200, backends)
   if (call.startsWith('GET /admin/api/usage?since=')) return reply(200, usage)
   if (call === 'POST /admin/api/bench') return bench()
+  if (call === 'POST /admin/api/chat') return chat()
   if (call === 'POST /admin/api/keys') {
     const { name } = JSON.parse(String(init.body))
     const key = { id: 2, name, last_four: 'wxyz', created_at: now(), revoked_at: null }
@@ -129,7 +131,7 @@ test('the headline names the backend that gets the traffic', async () => {
   backends = [gpu({}), gpu({ name: 'colab-l4', last_seen_at: now() - 300, healthy: false })]
   await signIn()
   expect(await headline()).toBe('Chat goes to colab-tesla-t4')
-  expect(document.title).toBe('colab-tesla-t4 | llmux')
+  await waitFor(() => expect(document.title).toBe('colab-tesla-t4 | llmux'))
   screen.getByText('No heartbeat for 5 min')
   screen.getByText('If it stops answering, the local Ollama takes over.')
 })
@@ -266,15 +268,25 @@ test('old numbers never stand under a new period', async () => {
   }
 })
 
-/** A benchmark whose events the test sends by hand. */
-function liveBench() {
+/** A streamed reply whose events the test sends by hand. */
+function liveStream() {
   let sink: ReadableStreamDefaultController<Uint8Array>
   const body = new ReadableStream<Uint8Array>({ start: (controller) => void (sink = controller) })
-  bench = () => new Response(body)
   return {
+    response: () => new Response(body),
     send: (text: string) => sink.enqueue(new TextEncoder().encode(text)),
     close: () => sink.close(),
   }
+}
+function liveBench() {
+  const live = liveStream()
+  bench = live.response
+  return live
+}
+function liveChat() {
+  const live = liveStream()
+  chat = live.response
+  return live
 }
 const level = (concurrency: number, over: object = {}) =>
   `data: ${JSON.stringify({
@@ -361,4 +373,89 @@ test('a benchmark says what went wrong', async () => {
   bench = () => reply(409, { error: { message: 'A benchmark is already running' } })
   fireEvent.click(screen.getByRole('button', { name: 'Start benchmark' }))
   await screen.findByText('A benchmark is already running')
+})
+
+const event = (data: object) => `data: ${JSON.stringify(data)}\n\n`
+const says = (delta: object) => event({ model: 'm', choices: [{ delta }] })
+const FROM_GPU = event({ backend: 'colab-tesla-t4', model: 'qwen3.5:9b' })
+const DONE = 'data: [DONE]\n\n'
+
+async function say(text: string) {
+  fireEvent.change(await screen.findByLabelText('Message'), { target: { value: text } })
+  fireEvent.keyDown(screen.getByLabelText('Message'), { key: 'Enter' })
+}
+async function openChat() {
+  location.hash = '#chat'
+  await signIn()
+}
+const chatCalls = () => gateway.mock.calls.filter(([url]) => url.endsWith('/chat')).map(([, init]) => init)
+const sentMessages = () => JSON.parse(String(chatCalls().at(-1)!.body)).messages
+
+test('a chat streams the answer, names the backend and remembers the conversation', async () => {
+  let live = liveChat()
+  await openChat()
+  await say('Hi')
+  await screen.findByText('Waiting for a backend')
+  live.send(FROM_GPU + says({ reasoning: 'A greeting' }) + says({ content: 'Hel' }))
+  await screen.findByText('Hel')
+  screen.getByText('A greeting')
+  screen.getByText('Answer from colab-tesla-t4 (qwen3.5:9b)')
+
+  // Looking at another page must not lose it.
+  location.hash = '#routing'
+  await headline()
+  live.send(says({ content: 'lo' }) + event({ model: 'm', choices: [], usage: { completion_tokens: 5 } }) + DONE)
+  location.hash = '#chat'
+  await screen.findByText('Hello')
+  await screen.findByText(/^Answered by colab-tesla-t4 \(qwen3\.5:9b\)\. First token in .* tokens per second\.$/)
+
+  live = liveChat()
+  await say('And now?')
+  // The thoughts are not sent back.
+  expect(sentMessages()).toEqual([
+    { role: 'user', content: 'Hi' },
+    { role: 'assistant', content: 'Hello' },
+    { role: 'user', content: 'And now?' },
+  ])
+
+  fireEvent.click(screen.getByRole('button', { name: 'New conversation' }))
+  expect(chatCalls().at(-1)!.signal!.aborted).toBe(true)
+  expect(screen.queryByText('Hello')).toBeNull()
+})
+
+test('an answer that breaks off says why and can be asked again', async () => {
+  let live = liveChat()
+  await openChat()
+  await say('Hi')
+  live.send(FROM_GPU + says({ content: 'Hel' }) + event({ error: { message: 'The backend failed' } }))
+  expect((await screen.findByRole('alert')).textContent).toBe('The backend failed')
+  screen.getByText('Hel')
+
+  live = liveChat()
+  fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+  live.send(event({ backend: null, model: 'qwen3:1.7b' }) + says({ content: 'Hello' }) + DONE)
+  await screen.findByText(/^Answered by the local model \(qwen3:1\.7b\)/)
+  expect(sentMessages()).toEqual([{ role: 'user', content: 'Hi' }])
+  expect(screen.queryByText('Hel')).toBeNull()
+})
+
+test('stopping an answer closes the connection and keeps the text', async () => {
+  const live = liveChat()
+  await openChat()
+  await say('Hi')
+  live.send(FROM_GPU + says({ content: 'Hel' }))
+  await screen.findByText('Hel')
+  chatCalls()[0].signal!.addEventListener('abort', live.close)
+  fireEvent.click(screen.getByRole('button', { name: 'Stop' }))
+  await screen.findByText(/^Stopped\. Answered by colab-tesla-t4/)
+  screen.getByText('Hel')
+  expect(screen.queryByRole('alert')).toBeNull()
+})
+
+test('Shift+Enter and an empty message send nothing', async () => {
+  await openChat()
+  await say('   ')
+  fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'Hi' } })
+  fireEvent.keyDown(screen.getByLabelText('Message'), { key: 'Enter', shiftKey: true })
+  expect(chatCalls()).toEqual([])
 })

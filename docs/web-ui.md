@@ -3,14 +3,16 @@
 React + TypeScript + Vite, built to static files that FastAPI serves at `/ui/`. It only uses the
 `/admin/api/*` endpoints. Keep it plain: no UI framework until it is needed.
 
-Pages: routing (backend health), keys, usage and the benchmark with live results are done. The
-chat playground comes next.
+Pages: routing (backend health), keys, usage, the benchmark with live results, and a chat
+playground.
 
 - Build it with `cd web && pnpm build`, then restart the gateway: it looks for `web/dist` at startup.
 - For development, `pnpm dev` passes `/admin` to a gateway on port 8000.
 - The admin token stays in memory. Reloading the page, or a 401, signs you out.
 - A benchmark goes on while you look at other pages. Stopping it or signing out closes the
   connection, and the gateway then stops too. Results are kept until you sign out.
+- The chat uses `POST /admin/api/chat`, because the UI has no API key. Text is shown as is, not as
+  Markdown. The conversation is kept until you sign out.
 - Tests: Vitest with Testing Library, in jsdom, against a fake `fetch`.
 
 ## Design

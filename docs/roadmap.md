@@ -28,7 +28,7 @@ Phase 3, one PR per step:
 - [x] Web UI: sign-in, API keys, backend health
 - [x] Web UI: usage
 - [x] Web UI: live benchmark
-- [ ] Web UI: chat playground
+- [x] Web UI: chat playground
 - [ ] Metrics
 - [ ] Docker Compose and the image on GHCR
 
