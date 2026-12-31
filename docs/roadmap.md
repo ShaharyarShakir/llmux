@@ -32,4 +32,10 @@ Phase 3, one PR per step:
 - [x] Metrics
 - [x] Docker Compose and the image on GHCR
 
+Phase 4, one PR per step:
+
+- [x] RAG example (Qdrant)
+- [ ] Terraform deploy
+- [ ] README with architecture diagram and benchmark table
+
 Tunnel: ngrok (streams SSE; a Cloudflare quick tunnel buffers it). See `docs/colab.md`.

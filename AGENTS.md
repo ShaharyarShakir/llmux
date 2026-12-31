@@ -9,6 +9,7 @@ DevOps). Clarity and measurable results matter more than scale.
 
 - `backend/`: Python API (uv). Entry point `src/llmux/main.py`.
 - `web/`: admin UI (React + TypeScript + Vite, pnpm).
+- `examples/rag/`: RAG example with Qdrant (its own uv project).
 - `notebooks/`: Colab notebook for GPU backends.
 - `docs/`: design details. Read only the file that matches your task (below).
 

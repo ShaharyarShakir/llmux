@@ -38,6 +38,7 @@ If it disappears, requests fall back to the local model.
 - A Colab notebook for the GPU backend, tested on a free T4
 - Prometheus metrics at `/metrics`
 - Docker Compose with a local Ollama, and an image built by CI
+- A [RAG example](examples/rag/README.md) with Qdrant, using the unmodified OpenAI SDK
 
 ## Benchmark
 
@@ -58,7 +59,7 @@ wait longer while the total speed stays flat.
 ## What is planned
 
 - A vision model alias (`llmux-vision`)
-- A RAG example with Qdrant, a Terraform deployment and benchmarks on L4 and A100
+- A Terraform deployment and benchmarks on L4 and A100
 
 See the [roadmap](docs/roadmap.md) for the build order.
 
