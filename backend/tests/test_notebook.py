@@ -24,7 +24,8 @@ def nb() -> dict:
 
 def test_every_cell_compiles_and_has_no_saved_output() -> None:
     for cell in CODE:
-        ast.parse("".join(cell["source"]))
+        # Colab's Python is older than ours, so reject newer syntax.
+        ast.parse("".join(cell["source"]), feature_version=(3, 12))
         assert cell["outputs"] == []  # outputs could hold a tunnel URL or a token
 
 
