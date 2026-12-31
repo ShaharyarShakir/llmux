@@ -34,14 +34,30 @@ If it disappears, requests fall back to the local model.
 - Per-user API keys, rate limits and token usage
 - Backend registration, heartbeat and failover
 - A benchmark API: time to first token, tokens per second and behaviour under concurrency
-- A Colab notebook for the GPU backend (not yet run on a real GPU)
+- A Colab notebook for the GPU backend, tested on a free T4
+
+## Benchmark
+
+Tokens per second for all users together, and the p95 wait for the first token. The models
+differ, so this compares the two setups, not only the hardware.
+
+| Users at once | T4: tokens/s | T4: first token | CPU: tokens/s | CPU: first token |
+|---|---|---|---|---|
+| 1 | 23.8 | 1.1 s | 16.7 | 0.4 s |
+| 2 | 25.9 | 5.4 s | 18.1 | 7.3 s |
+| 4 | 25.6 | 15.3 s | 15.8 | 24.9 s |
+| 8 | 27.1 | 33.5 s | 16.1 | 56.2 s |
+
+T4: free Colab, `qwen3.5:9b`, through ngrok. CPU: laptop Core i5-10310U, `qwen3:1.7b`.
+One run on 2026-12-31, up to 128 tokens per reply. Requests queue one at a time, so more users
+wait longer while the total speed stays flat.
 
 ## What is planned
 
 - A vision model alias (`llmux-vision`)
 - An admin web UI (`web/` is still the Vite template)
 - Prometheus metrics, Docker Compose and a container image on GHCR
-- A RAG example with Qdrant, a Terraform deployment and published benchmark results
+- A RAG example with Qdrant, a Terraform deployment and benchmarks on L4 and A100
 
 See the [roadmap](docs/roadmap.md) for the build order.
 
