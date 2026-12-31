@@ -5,7 +5,7 @@ Everything is JSON. Streaming is SSE: `data: {json}` lines, ending with `data: [
 | Part | Endpoints | Auth |
 |---|---|---|
 | OpenAI-compatible | `POST /v1/chat/completions` (streaming, tools, images), `POST /v1/embeddings`, `GET /v1/models` | `Bearer llmux_sk_...` |
-| Admin (used by the web UI) | `/admin/api/keys` (create, list, revoke), `/backends` (list, health), `/usage`, `/bench` (start, live results) | `Bearer <admin token>` |
+| Admin (used by the web UI) | `/admin/api/keys` (create, list, revoke), `/backends` (list, health), `/usage`, `/bench` (start, live results), `/chat` (playground) | `Bearer <admin token>` |
 | Backend registration | `POST /admin/api/backends/register`, then a heartbeat every 30 s | registration token |
 | Ops | `GET /healthz`, `/readyz`, `/metrics` (Prometheus) | none |
 
@@ -68,6 +68,12 @@ llmux checks `model`, `messages` and `stream`; everything else goes to the backe
 `max_completion_tokens` is sent as `max_tokens`, the only name Ollama knows.
 A failure before the first event gets a normal error status. After that the 200 is already
 sent, so the stream ends with a `data: {"error": ...}` event and no `[DONE]`.
+
+## Playground
+`POST /admin/api/chat` with `{"messages": [...]}` streams a reply for the web UI, with the same
+failover as `/v1`. The first event names who answers: `{"backend": "colab-tesla-t4", "model":
+"qwen3.5:9b"}`, where a null `backend` is the local model. Then come the same events as `/v1`, but
+with the real model's name. It has no API key, so no rate limit applies and no usage is stored.
 
 ## Embeddings
 `input` is a string or a list of strings. Token arrays are rejected with 400, which is why
