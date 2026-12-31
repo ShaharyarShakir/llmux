@@ -22,6 +22,7 @@ router = APIRouter(
 # llmux-vision joins this list when a backend can serve it.
 CHAT_ALIAS = "llmux-chat"
 EMBED_ALIAS = "llmux-embed"
+CHAT_PATH = "/v1/chat/completions"  # on the backend
 
 
 @router.get("/models")
@@ -82,7 +83,6 @@ async def create_chat_completion(
     if (limit := payload.pop("max_completion_tokens", None)) is not None:
         payload["max_tokens"] = limit
 
-    path = "/v1/chat/completions"
     # Agents loop on split tool calls: read the whole reply, then send it as chunks.
     if not body.stream or payload.get("tools"):
         include_usage = (payload.get("stream_options") or {}).get("include_usage")
@@ -93,7 +93,7 @@ async def create_chat_completion(
         def ask(target: routing.Target) -> Coroutine[Any, Any, dict[str, Any]]:
             return ollama.post(
                 state.ollama,
-                target.url + path,
+                target.url + CHAT_PATH,
                 payload | {"model": target.chat_model},
                 ollama.WHOLE_REPLY_TIMEOUT,
                 target.headers,
@@ -103,32 +103,13 @@ async def create_chat_completion(
         reply, _ = await _unless_disconnected(request, work)
         usage.record(state.engine, key.id, body.model, reply.get("usage"))
         if body.stream:
-            return _event_stream(_as_chunks(reply, body.model, bool(include_usage)))
+            return event_stream(_as_chunks(reply, body.model, bool(include_usage)))
         return reply | {"model": body.model}
 
-    # Ask for the token counts even if the client did not, so they can be recorded.
     wanted = (payload.get("stream_options") or {}).get("include_usage")
-    payload["stream_options"] = (payload.get("stream_options") or {}) | {
-        "include_usage": True
-    }
-
-    async def open_stream(
-        target: routing.Target,
-    ) -> tuple[dict[str, Any] | None, AsyncIterator[dict[str, Any]]]:
-        events = ollama.stream(
-            state.ollama,
-            target.url + path,
-            payload | {"model": target.chat_model},
-            target.headers,
-        )
-        # Wait for the first event, so that an early failure can still fail over,
-        # or else get a real status code.
-        return await anext(events, None), events
-
-    work = routing.with_failover(state, routing.targets(state), open_stream)
-    (first, events), target = await _unless_disconnected(request, work)
-    return _event_stream(
-        _sse(
+    (first, events), target = await open_chat_stream(request, payload)
+    return event_stream(
+        sse(
             first,
             events,
             body.model,
@@ -139,7 +120,33 @@ async def create_chat_completion(
     )
 
 
-def _event_stream(body: AsyncIterator[str]) -> StreamingResponse:
+async def open_chat_stream(
+    request: Request, payload: dict[str, Any]
+) -> tuple[tuple[dict[str, Any] | None, AsyncIterator[dict[str, Any]]], routing.Target]:
+    """Start a streamed chat: its first event, the rest, and the backend that answers."""
+    state = request.app.state
+    # Ask for the token counts even if the client did not, so they can be recorded.
+    options = (payload.get("stream_options") or {}) | {"include_usage": True}
+    payload = payload | {"stream": True, "stream_options": options}
+
+    async def open_stream(
+        target: routing.Target,
+    ) -> tuple[dict[str, Any] | None, AsyncIterator[dict[str, Any]]]:
+        events = ollama.stream(
+            state.ollama,
+            target.url + CHAT_PATH,
+            payload | {"model": target.chat_model},
+            target.headers,
+        )
+        # Wait for the first event, so that an early failure can still fail over,
+        # or else get a real status code.
+        return await anext(events, None), events
+
+    work = routing.with_failover(state, routing.targets(state), open_stream)
+    return await _unless_disconnected(request, work)
+
+
+def event_stream(body: AsyncIterator[str]) -> StreamingResponse:
     return StreamingResponse(
         body,
         media_type="text/event-stream",
@@ -175,14 +182,14 @@ async def _as_chunks(
         finishes.append(
             {"index": index, "delta": {}, "finish_reason": choice.get("finish_reason")}
         )
-    yield _sse_event(base | {"choices": deltas})
-    yield _sse_event(base | {"choices": finishes})
+    yield sse_event(base | {"choices": deltas})
+    yield sse_event(base | {"choices": finishes})
     if include_usage and reply.get("usage"):
-        yield _sse_event(base | {"choices": [], "usage": reply["usage"]})
+        yield sse_event(base | {"choices": [], "usage": reply["usage"]})
     yield "data: [DONE]\n\n"
 
 
-async def _sse(
+async def sse(
     first: dict[str, Any] | None,
     events: AsyncIterator[dict[str, Any]],
     model: str,
@@ -196,11 +203,11 @@ async def _sse(
                 on_usage(event["usage"])
                 if not client_wants_usage and not event.get("choices"):
                     continue  # the client did not ask for this event
-            yield _sse_event(event | {"model": model})
+            yield sse_event(event | {"model": model})
     except APIError as exc:
         # The 200 is already sent. The SDKs raise when they see an error event.
         on_error(exc)
-        yield _sse_event(error_body(exc.status_code, exc.detail, code=exc.code))
+        yield sse_event(error_body(exc.status_code, exc.detail, code=exc.code))
         return
     yield "data: [DONE]\n\n"
 
@@ -214,7 +221,7 @@ async def _prepend(
         yield event
 
 
-def _sse_event(data: dict[str, Any]) -> str:
+def sse_event(data: dict[str, Any]) -> str:
     return f"data: {json.dumps(data, ensure_ascii=False)}\n\n"
 
 

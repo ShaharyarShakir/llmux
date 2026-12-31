@@ -9,7 +9,7 @@ from fastapi.staticfiles import StaticFiles
 from sqlalchemy.exc import SQLAlchemyError
 from sqlmodel import Session, SQLModel, create_engine, select
 
-from llmux import admin, backends, bench, ollama, openai_api
+from llmux import admin, backends, bench, ollama, openai_api, playground
 from llmux.config import Settings
 from llmux.errors import error_response, install_error_handlers
 from llmux.ratelimit import RateLimiter
@@ -48,6 +48,7 @@ app.include_router(admin.router)
 app.include_router(backends.router)
 app.include_router(bench.router)
 app.include_router(openai_api.router)
+app.include_router(playground.router)
 mount_ui(app, WEB_DIST)
 
 
