@@ -18,9 +18,9 @@
 
 Phase 2, one PR per step:
 
-- [x] Colab notebook (not yet run on a real GPU)
+- [x] Colab notebook (run on a free T4 on 2026-12-31: chat, streaming, tool calls, embeddings, failover)
 - [x] Backend registration and heartbeat
 - [x] Failover
-- [x] Benchmark API (`POST /admin/api/bench`; the web UI and the real GPU runs come later)
+- [x] Benchmark API (`POST /admin/api/bench`; T4 and CPU results are in the README; the web UI, L4 and A100 come later)
 
 Tunnel: ngrok (streams SSE; a Cloudflare quick tunnel buffers it). See `docs/colab.md`.
