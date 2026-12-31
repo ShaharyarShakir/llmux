@@ -115,14 +115,18 @@ async def _run_level(
     request: Request, target: routing.Target, level: int, max_tokens: int
 ) -> dict[str, Any]:
     start = time.perf_counter()
-    results = await asyncio.gather(
-        *(
-            _one_request(request, target, PROMPTS[i % len(PROMPTS)], max_tokens)
+    # Not gather(): when the client hangs up, Starlette cancels us over and over. gather()
+    # passes each cancel on, which interrupts closing the connections to the backend, and
+    # the backend goes on generating. A TaskGroup cancels its tasks once.
+    async with asyncio.TaskGroup() as group:
+        tasks = [
+            group.create_task(
+                _one_request(request, target, PROMPTS[i % len(PROMPTS)], max_tokens)
+            )
             for i in range(level)
-        )
-    )
+        ]
     wall = time.perf_counter() - start
-    samples = [sample for sample in results if sample is not None]
+    samples = [sample for task in tasks if (sample := task.result()) is not None]
     summary: dict[str, Any] = {
         "concurrency": level,
         "requests": level,
