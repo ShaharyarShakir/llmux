@@ -1,0 +1,11 @@
+# Send only what the image is built from, so that no .env or database can get in.
+*
+!backend/pyproject.toml
+!backend/uv.lock
+!backend/README.md
+!backend/src
+!web
+web/node_modules
+web/dist
+web/.env*
+**/__pycache__

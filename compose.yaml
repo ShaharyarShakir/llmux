@@ -1,0 +1,48 @@
+# The gateway with a local CPU model. See docs/docker.md.
+services:
+  gateway:
+    image: ghcr.io/shaharyarshakir/llmux:latest
+    build: .
+    restart: unless-stopped
+    # Only this machine: /metrics has no auth.
+    ports:
+      - "127.0.0.1:${LLMUX_PORT:-8000}:8000"
+    environment:
+      - LLMUX_ADMIN_TOKEN=${LLMUX_ADMIN_TOKEN:?set it in .env, see docs/docker.md}
+      # Passed on only if set: an empty token would stop the gateway.
+      - LLMUX_REGISTRATION_TOKEN
+      - LLMUX_RATE_LIMIT_PER_MINUTE
+      - LLMUX_CHAT_MODEL=${LLMUX_CHAT_MODEL:-qwen3:1.7b}
+      - LLMUX_EMBED_MODEL=${LLMUX_EMBED_MODEL:-qwen3-embedding:0.6b}
+      - LLMUX_OLLAMA_URL=http://ollama:11434
+    volumes:
+      - data:/data
+    depends_on:
+      ollama-pull:
+        condition: service_completed_successfully
+
+  ollama:
+    image: ollama/ollama:latest
+    restart: unless-stopped
+    volumes:
+      - models:/root/.ollama
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 5s
+      retries: 20
+
+  # Downloads the two models once; they stay in the volume.
+  ollama-pull:
+    image: ollama/ollama:latest
+    environment:
+      - OLLAMA_HOST=http://ollama:11434
+      - CHAT_MODEL=${LLMUX_CHAT_MODEL:-qwen3:1.7b}
+      - EMBED_MODEL=${LLMUX_EMBED_MODEL:-qwen3-embedding:0.6b}
+    entrypoint: ["/bin/sh", "-c", 'ollama pull "$$CHAT_MODEL" && ollama pull "$$EMBED_MODEL"']
+    depends_on:
+      ollama:
+        condition: service_healthy
+
+volumes:
+  data:
+  models:
