@@ -12,10 +12,15 @@ chat playground come next.
 - Tests: Vitest with Testing Library, in jsdom, against a fake `fetch`.
 
 ## Design
+A datasheet: ink, rules and type, in a light and a dark theme.
+
 - The first page answers one question: where do requests go right now? The diagram and the logo
-  are the circuit symbol for a multiplexer.
-- Cobalt marks the live route and things you can act on. Green and red only mean healthy and down,
-  and always come with words.
+  are a switch resting on the contact in use.
+- Yellow marks the live route and the logo, nothing else. On white it is a highlighter behind black
+  ink; in the dark it is the wire itself. Dark is its own design, not the light one inverted.
+- Being down is said in words, with a cross. Never by colour alone.
 - Say why something is wrong and what to do, and say so when the data on screen is old.
-- Red Hat Text for reading, Red Hat Mono only for values you copy. Both are bundled, so the UI
-  makes no outside requests.
+- The theme follows the system until you use the switch. That choice is the only thing the UI
+  keeps in browser storage.
+- Schibsted Grotesk for reading, Red Hat Mono only for values you copy. Both are bundled, so the
+  UI makes no outside requests.

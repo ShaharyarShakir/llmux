@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import { useLoad, type Api, type Backend } from './api'
 
 const REFRESH_MS = 10_000
@@ -24,6 +25,14 @@ function condition(backend: Backend): string {
 export function Routing({ api }: { api: Api }) {
   const { data, loadedAt, error } = useLoad<Backend[]>(api, '/backends', REFRESH_MS)
 
+  const target = data && (data.find((backend) => backend.healthy)?.name ?? 'local model')
+  useEffect(() => {
+    if (target) document.title = `${target} | llmux` // readable while the tab is in the background
+    return () => {
+      document.title = 'llmux admin'
+    }
+  }, [target])
+
   if (!data) {
     return (
       <section className="route">
@@ -41,8 +50,8 @@ export function Routing({ api }: { api: Api }) {
   return (
     <>
       <section className="route">
-        <h1>
-          Chat goes to <span className="target">{active?.name ?? 'the local model'}</span>
+        <h1 aria-live="polite">
+          Chat goes to <mark>{active?.name ?? 'the local model'}</mark>
         </h1>
         <p>
           {active
@@ -63,7 +72,10 @@ export function Routing({ api }: { api: Api }) {
       </section>
 
       <section className="page">
-        <h2>GPU backends</h2>
+        <h2>
+          GPU backends
+          {loadedAt && <small>Checked at {loadedAt.toLocaleTimeString()}</small>}
+        </h2>
         {backends.length === 0 ? (
           <p className="muted">
             To connect one, open <code>notebooks/llmux_backend.ipynb</code> in Colab, add the
@@ -118,22 +130,26 @@ function Diagram({ backends, active }: { backends: Backend[]; active?: Backend }
   ]
   const height = targets.length * ROW
   const middle = height / 2
+  const y = (i: number) => (i + 0.5) * ROW
+  const live = y(targets.findIndex((target) => target.state === 'active'))
 
+  // A rotary switch: the arm turns on its pivot and rests on the contact in use.
+  // `h.01` draws a dot: a line with round ends and almost no length.
   return (
     <div className="diagram" aria-hidden="true">
       <span className="apps">Your apps</span>
-      <span className="feed" />
-      <svg className="mux" viewBox="0 0 64 120">
-        <path d="M0 28L64 0v120L0 92z" />
-      </svg>
       <svg className="wires" viewBox={`0 0 100 ${height}`} height={height} preserveAspectRatio="none">
-        {targets.map(({ name, state }, i) => {
-          const y = (i + 0.5) * ROW
-          const start = middle + (y - middle) * Math.min(1, 80 / height)
-          return (
-            <path key={name} className={state} d={`M0 ${start}C50 ${start} 50 ${y} 100 ${y}`} />
-          )
-        })}
+        <path className="marker" d={`M0 ${middle}H22L58 ${live}H100`} />
+        {targets.map(({ name, state }, i) => (
+          <g key={name} className={state}>
+            <path d={`M58 ${y(i)}H100`} />
+            <path className="dot" d={`M58 ${y(i)}h.01`} />
+          </g>
+        ))}
+        <g className="active">
+          <path d={`M0 ${middle}H22L58 ${live}`} />
+          <path className="dot" d={`M22 ${middle}h.01`} />
+        </g>
       </svg>
       <ul className="lines">
         {targets.map(({ name, note, state }) => (

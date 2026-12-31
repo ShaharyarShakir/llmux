@@ -4,6 +4,7 @@ import { Keys, type Created } from './Keys'
 import { Mark } from './Mark'
 import { Routing } from './Routing'
 import { SignIn } from './SignIn'
+import { ThemeSwitch } from './ThemeSwitch'
 
 const PAGES = [
   { hash: '#routing', name: 'Routing' },
@@ -37,6 +38,14 @@ export default function App() {
     [token],
   )
 
+  // A reload would lose a key that nobody can show again.
+  useEffect(() => {
+    if (!created) return
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault()
+    addEventListener('beforeunload', warn)
+    return () => removeEventListener('beforeunload', warn)
+  }, [created])
+
   if (!api) {
     return (
       <SignIn
@@ -54,8 +63,8 @@ export default function App() {
   return (
     <>
       <header className="bar">
-        <span className="brand">
-          <Mark /> llmux
+        <span className="brand" role="img" aria-label="llmux">
+          <Mark />
         </span>
         <nav>
           {PAGES.map((page) => (
@@ -68,6 +77,7 @@ export default function App() {
             </a>
           ))}
         </nav>
+        <ThemeSwitch />
         <button type="button" className="quiet" onClick={() => setToken(null)}>
           Sign out
         </button>

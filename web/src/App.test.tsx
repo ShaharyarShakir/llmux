@@ -38,11 +38,15 @@ beforeEach(() => {
   keys = [{ id: 1, name: 'n8n', last_four: 'abcd', created_at: now(), revoked_at: null }]
   backends = []
   vi.stubGlobal('fetch', gateway)
+  // jsdom has no matchMedia. This system prefers the light theme.
+  const system = { matches: false, addEventListener() {}, removeEventListener() {} }
+  vi.stubGlobal('matchMedia', () => system)
 })
 
 afterEach(() => {
   cleanup()
   location.hash = ''
+  localStorage.clear()
   vi.unstubAllGlobals()
   vi.clearAllMocks()
 })
@@ -76,7 +80,7 @@ const gpu = (over: object) => ({
   healthy: true,
   ...over,
 })
-const headline = async () => (await screen.findByText(/^Chat goes to/)).textContent
+const headline = async () => (await screen.findByText(/^Chat goes to/, { selector: 'h1' })).textContent
 
 test('the token is never put in browser storage', async () => {
   await openKeys()
@@ -104,12 +108,14 @@ test('a new key is shown once and joins the list', async () => {
 test('revoking asks first', async () => {
   await openKeys()
   fireEvent.click(screen.getByRole('button', { name: 'Revoke n8n' }))
-  fireEvent.click(screen.getByRole('button', { name: 'Keep it' }))
+  fireEvent.keyDown(screen.getByRole('button', { name: 'Keep it' }), { key: 'Escape' })
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Revoke n8n' }))
   expect(gateway.mock.calls.some(([, init]) => init.method === 'DELETE')).toBe(false)
 
   fireEvent.click(screen.getByRole('button', { name: 'Revoke n8n' }))
   fireEvent.click(screen.getByRole('button', { name: 'Revoke key' }))
   await screen.findByText('1 revoked key')
+  expect(screen.getByRole('status').textContent).toMatch(/^Revoked n8n\./)
   expect(screen.queryByRole('button', { name: 'Revoke n8n' })).toBeNull()
 })
 
@@ -117,6 +123,7 @@ test('the headline names the backend that gets the traffic', async () => {
   backends = [gpu({}), gpu({ name: 'colab-l4', last_seen_at: now() - 300, healthy: false })]
   await signIn()
   expect(await headline()).toBe('Chat goes to colab-tesla-t4')
+  expect(document.title).toBe('colab-tesla-t4 | llmux')
   screen.getByText('No heartbeat for 5 min')
   screen.getByText('If it stops answering, the local Ollama takes over.')
 })
@@ -158,4 +165,33 @@ test('a token that stops working signs you out and says so', async () => {
   location.hash = '#routing'
   await screen.findByLabelText('Admin token')
   expect(screen.getByRole('alert').textContent).toMatch(/stopped accepting/)
+})
+
+test('the theme follows the system until you choose, and the choice is remembered', () => {
+  const theme = () => document.documentElement.dataset.theme
+  render(<App />)
+  expect(theme()).toBe('light')
+  fireEvent.click(screen.getByRole('button', { name: 'Switch to dark theme' }))
+  expect(theme()).toBe('dark')
+
+  cleanup()
+  render(<App />)
+  expect(theme()).toBe('dark')
+
+  fireEvent.click(screen.getByRole('button', { name: 'Switch to light theme' }))
+  expect(theme()).toBe('light')
+  expect(localStorage.length).toBe(0) // the same as the system again, so it follows it
+})
+
+test('a new key can be copied as .env lines', async () => {
+  const writeText = vi.fn(async () => {})
+  vi.stubGlobal('navigator', { clipboard: { writeText } })
+  await openKeys()
+  fireEvent.change(screen.getByLabelText(/new key/), { target: { value: 'laptop' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Create key' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Copy as .env' }))
+  await screen.findByText('Copied')
+  expect(writeText).toHaveBeenCalledWith(
+    `OPENAI_BASE_URL=${location.origin}/v1\nOPENAI_API_KEY=llmux_sk_secret_wxyz\n`,
+  )
 })

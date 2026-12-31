@@ -5,6 +5,8 @@ import { Copy } from './Copy'
 const day = (seconds: number) =>
   new Date(seconds * 1000).toLocaleDateString(undefined, { dateStyle: 'medium' })
 
+const BASE_URL = `${location.origin}/v1`
+
 export type Created = { id: number; name: string; key: string }
 
 type Props = {
@@ -18,6 +20,8 @@ export function Keys({ api, created, setCreated }: Props) {
   const { data: keys, error: loadError, reload } = useLoad<KeyInfo[]>(api, '/keys')
   const [name, setName] = useState('')
   const [revoking, setRevoking] = useState<number | null>(null)
+  const [kept, setKept] = useState<number | null>(null)
+  const [notice, setNotice] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
@@ -27,6 +31,7 @@ export function Keys({ api, created, setCreated }: Props) {
   async function run(action: () => Promise<void>) {
     setBusy(true)
     setError(null)
+    setNotice(null)
     try {
       await action()
       reload()
@@ -45,12 +50,18 @@ export function Keys({ api, created, setCreated }: Props) {
     })
   }
 
-  function revoke(id: number) {
+  function revoke({ id, name }: KeyInfo) {
     void run(async () => {
       await api('DELETE', `/keys/${id}`)
       setRevoking(null)
       if (created?.id === id) setCreated(null)
+      setNotice(`Revoked ${name}. Apps using that key can no longer connect.`)
     })
+  }
+
+  function keep(id: number) {
+    setRevoking(null)
+    setKept(id) // puts the focus back where it was
   }
 
   return (
@@ -86,7 +97,11 @@ export function Keys({ api, created, setCreated }: Props) {
             </p>
             <code>{created.key}</code>
             <div className="actions">
-              <Copy key={created.key} text={created.key} what="the new key" />
+              <Copy key={created.key} text={created.key} what="the new key" autoFocus />
+              <Copy
+                text={`OPENAI_BASE_URL=${BASE_URL}\nOPENAI_API_KEY=${created.key}\n`}
+                label="Copy as .env"
+              />
               <button type="button" onClick={() => setCreated(null)}>
                 I have saved it
               </button>
@@ -94,26 +109,33 @@ export function Keys({ api, created, setCreated }: Props) {
           </div>
         )}
 
+        {notice && (
+          <p role="status" className="notice">
+            {notice}
+          </p>
+        )}
+
         {keys && inUse.length === 0 && !created && (
           <p className="empty">No app can call the gateway yet. Create its first key above.</p>
         )}
+        {inUse.length > 0 && <h2>In use</h2>}
         {inUse.length > 0 && (
           <ul className="keys">
             {inUse.map((key) => (
               <li key={key.id}>
                 <strong>{key.name}</strong>
                 {revoking === key.id ? (
-                  <div className="ask">
+                  <div className="ask" onKeyDown={(e) => e.key === 'Escape' && keep(key.id)}>
                     <p>Revoke it? Apps using this key stop working at once.</p>
                     <button
                       type="button"
                       className="danger"
                       disabled={busy}
-                      onClick={() => revoke(key.id)}
+                      onClick={() => revoke(key)}
                     >
                       Revoke key
                     </button>
-                    <button type="button" autoFocus onClick={() => setRevoking(null)}>
+                    <button type="button" autoFocus onClick={() => keep(key.id)}>
                       Keep it
                     </button>
                   </div>
@@ -126,6 +148,7 @@ export function Keys({ api, created, setCreated }: Props) {
                       type="button"
                       className="quiet"
                       aria-label={`Revoke ${key.name}`}
+                      autoFocus={kept === key.id}
                       onClick={() => setRevoking(key.id)}
                     >
                       Revoke
@@ -164,7 +187,7 @@ export function Keys({ api, created, setCreated }: Props) {
 /** The three values every OpenAI client asks for, besides the key. */
 function Connect() {
   const values = [
-    { label: 'Base URL', value: `${location.origin}/v1` },
+    { label: 'Base URL', value: BASE_URL },
     { label: 'Chat model', value: 'llmux-chat' },
     { label: 'Embedding model', value: 'llmux-embed' },
   ]
