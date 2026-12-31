@@ -1,122 +1,94 @@
-import { useState } from 'react'
-import heroImg from './assets/hero.png'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
-import './App.css'
+import { useEffect, useMemo, useState } from 'react'
+import { createApi } from './api'
+import { Keys, type Created } from './Keys'
+import { Mark } from './Mark'
+import { Routing } from './Routing'
+import { SignIn } from './SignIn'
+import { ThemeSwitch } from './ThemeSwitch'
 
-function App() {
-  const [count, setCount] = useState(0)
+const PAGES = [
+  { hash: '#routing', name: 'Routing' },
+  { hash: '#keys', name: 'Keys' },
+]
 
+/** The page lives in the URL, so the browser's back button works. */
+function useHash() {
+  const [hash, setHash] = useState(location.hash)
+  useEffect(() => {
+    const update = () => setHash(location.hash)
+    addEventListener('hashchange', update)
+    return () => removeEventListener('hashchange', update)
+  }, [])
+  return hash
+}
+
+export default function App() {
+  // In memory only: reloading the page signs you out.
+  const [token, setToken] = useState<string | null>(null)
+  const [expired, setExpired] = useState(false)
+  const [created, setCreated] = useState<Created | null>(null)
+  const hash = useHash()
+  const api = useMemo(
+    () =>
+      token &&
+      createApi(token, () => {
+        setToken(null)
+        setExpired(true)
+      }),
+    [token],
+  )
+
+  // A reload would lose a key that nobody can show again.
+  useEffect(() => {
+    if (!created) return
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault()
+    addEventListener('beforeunload', warn)
+    return () => removeEventListener('beforeunload', warn)
+  }, [created])
+
+  if (!api) {
+    return (
+      <SignIn
+        expired={expired}
+        onSignIn={(accepted) => {
+          setExpired(false)
+          setCreated(null)
+          setToken(accepted)
+        }}
+      />
+    )
+  }
+
+  const current = PAGES.find((page) => page.hash === hash) ?? PAGES[0]
   return (
     <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
-        </div>
-        <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.tsx</code> and save to test <code>HMR</code>
-          </p>
-        </div>
-        <button
-          type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
-        >
-          Count is {count}
+      <header className="bar">
+        <span className="brand" role="img" aria-label="llmux">
+          <Mark />
+        </span>
+        <nav>
+          {PAGES.map((page) => (
+            <a
+              key={page.hash}
+              href={page.hash}
+              aria-current={page === current ? 'page' : undefined}
+            >
+              {page.name}
+            </a>
+          ))}
+        </nav>
+        <ThemeSwitch />
+        <button type="button" className="quiet" onClick={() => setToken(null)}>
+          Sign out
         </button>
-      </section>
-
-      <div className="ticks"></div>
-
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
-        </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
-
-      <div className="ticks"></div>
-      <section id="spacer"></section>
+      </header>
+      <main>
+        {current.hash === '#keys' ? (
+          <Keys api={api} created={created} setCreated={setCreated} />
+        ) : (
+          <Routing api={api} />
+        )}
+      </main>
     </>
   )
 }
-
-export default App

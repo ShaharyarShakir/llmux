@@ -32,6 +32,7 @@ If it disappears, requests fall back to the local model.
 
 - OpenAI-compatible chat (streaming and tool calls), embeddings and model list
 - Per-user API keys, rate limits and token usage
+- An admin web UI for API keys and backend health
 - Backend registration, heartbeat and failover
 - A benchmark API: time to first token, tokens per second and behaviour under concurrency
 - A Colab notebook for the GPU backend, tested on a free T4
@@ -55,7 +56,7 @@ wait longer while the total speed stays flat.
 ## What is planned
 
 - A vision model alias (`llmux-vision`)
-- An admin web UI (`web/` is still the Vite template)
+- More admin UI pages: usage, live benchmark and a chat playground
 - Prometheus metrics, Docker Compose and a container image on GHCR
 - A RAG example with Qdrant, a Terraform deployment and benchmarks on L4 and A100
 
@@ -85,6 +86,9 @@ curl http://localhost:8000/admin/api/keys \
   -H "Content-Type: application/json" \
   -d '{"name": "me"}'
 ```
+
+Or create it in the admin UI: run `cd web && pnpm install && pnpm build`, restart the gateway and
+open http://localhost:8000/ui/.
 
 Then use any OpenAI client:
 

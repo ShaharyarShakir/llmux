@@ -31,6 +31,7 @@ cd backend && uv run fastapi run src/llmux/main.py    # production server
 cd backend && uv run pytest
 cd backend && uv run ruff check . && uv run ruff format .
 cd web && pnpm install && pnpm dev
+cd web && pnpm lint && pnpm test && pnpm build     # the build is served at /ui/
 ```
 
 ## Rules

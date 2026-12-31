@@ -1,9 +1,11 @@
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
 from sqlalchemy.exc import SQLAlchemyError
 from sqlmodel import Session, SQLModel, create_engine, select
 
@@ -13,6 +15,9 @@ from llmux.errors import error_response, install_error_handlers
 from llmux.ratelimit import RateLimiter
 
 logger = logging.getLogger(__name__)
+
+# Made by `pnpm build`.
+WEB_DIST = Path(__file__).parents[3] / "web" / "dist"
 
 
 @asynccontextmanager
@@ -31,12 +36,19 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     engine.dispose()
 
 
+def mount_ui(app: FastAPI, directory: Path) -> None:
+    """Serve the admin UI at /ui/ if it has been built. The API works without it."""
+    if directory.is_dir():
+        app.mount("/ui", StaticFiles(directory=directory, html=True), name="ui")
+
+
 app = FastAPI(title="llmux", version="0.1.0", lifespan=lifespan)
 install_error_handlers(app)
 app.include_router(admin.router)
 app.include_router(backends.router)
 app.include_router(bench.router)
 app.include_router(openai_api.router)
+mount_ui(app, WEB_DIST)
 
 
 @app.get("/healthz")
