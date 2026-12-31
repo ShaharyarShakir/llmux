@@ -32,7 +32,7 @@ If it disappears, requests fall back to the local model.
 
 - OpenAI-compatible chat (streaming and tool calls), embeddings and model list
 - Per-user API keys, rate limits and token usage
-- An admin web UI for API keys and backend health
+- An admin web UI for backend health, API keys, usage and live benchmarks
 - Backend registration, heartbeat and failover
 - A benchmark API: time to first token, tokens per second and behaviour under concurrency
 - A Colab notebook for the GPU backend, tested on a free T4
@@ -56,7 +56,7 @@ wait longer while the total speed stays flat.
 ## What is planned
 
 - A vision model alias (`llmux-vision`)
-- More admin UI pages: usage, live benchmark and a chat playground
+- A chat playground in the admin UI
 - Prometheus metrics, Docker Compose and a container image on GHCR
 - A RAG example with Qdrant, a Terraform deployment and benchmarks on L4 and A100
 

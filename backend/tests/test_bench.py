@@ -1,4 +1,6 @@
+import asyncio
 import json
+from collections.abc import AsyncIterator
 
 import httpx
 import respx
@@ -61,6 +63,58 @@ def test_failed_requests_are_counted_not_raised(client: TestClient) -> None:
 
     assert result["errors"] == 2
     assert "tokens_per_second_total" not in result
+
+
+@respx.mock
+def test_hanging_up_closes_the_backend_connections(client: TestClient) -> None:
+    """Calls the app directly: TestClient cannot hang up early."""
+    opened = closed = 0
+
+    class HangingBody(httpx.AsyncByteStream):
+        async def __aiter__(self) -> AsyncIterator[bytes]:
+            nonlocal opened
+            opened += 1
+            await asyncio.sleep(60)
+            yield b""
+
+        async def aclose(self) -> None:
+            nonlocal closed
+            await asyncio.sleep(0.01)  # closing a real connection takes a moment too
+            closed += 1
+
+    respx.post(LOCAL + CHAT).mock(
+        side_effect=lambda _: httpx.Response(200, stream=HangingBody())
+    )
+    messages = [{"type": "http.request", "body": b'{"levels": [3]}'}]
+
+    async def receive() -> dict:
+        if messages:
+            return messages.pop()
+        while opened < 3:
+            await asyncio.sleep(0.001)
+        return {"type": "http.disconnect"}
+
+    async def send(_: dict) -> None: ...
+
+    scope = {
+        "type": "http",
+        "asgi": {"version": "3.0", "spec_version": "2.3"},  # as uvicorn sends
+        "http_version": "1.1",
+        "method": "POST",
+        "scheme": "http",
+        "path": BENCH,
+        "raw_path": BENCH.encode(),
+        "root_path": "",
+        "query_string": b"",
+        "headers": [
+            (b"content-type", b"application/json"),
+            (b"authorization", ADMIN["Authorization"].encode()),
+        ],
+    }
+    asyncio.run(asyncio.wait_for(client.app(scope, receive, send), 5))
+
+    assert closed == 3
+    assert client.app.state.bench_running is False  # type: ignore[attr-defined]
 
 
 def test_unknown_backend_is_404(client: TestClient) -> None:

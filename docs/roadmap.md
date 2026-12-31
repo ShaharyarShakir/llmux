@@ -21,13 +21,13 @@ Phase 2, one PR per step:
 - [x] Colab notebook (run on a free T4 on 2026-12-31: chat, streaming, tool calls, embeddings, failover)
 - [x] Backend registration and heartbeat
 - [x] Failover
-- [x] Benchmark API (`POST /admin/api/bench`; T4 and CPU results are in the README; the web UI, L4 and A100 come later)
+- [x] Benchmark API (`POST /admin/api/bench`; T4 and CPU results are in the README; L4 and A100 come later)
 
 Phase 3, one PR per step:
 
 - [x] Web UI: sign-in, API keys, backend health
 - [x] Web UI: usage
-- [ ] Web UI: live benchmark
+- [x] Web UI: live benchmark
 - [ ] Web UI: chat playground
 - [ ] Metrics
 - [ ] Docker Compose and the image on GHCR
