@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 from sqlmodel import Session, col, select
 from starlette.datastructures import State
 
+from llmux import metrics
 from llmux.backends import is_healthy
 from llmux.errors import APIError
 from llmux.models import Backend
@@ -63,7 +64,10 @@ def embed_targets(state: State) -> list[Target]:
 
 
 def mark_failed(state: State, target: Target, error: APIError) -> None:
-    """Skip this backend until its next heartbeat."""
+    """Count the failure, and skip a GPU backend until its next heartbeat."""
+    if error.status_code != 400:  # a 400 is the client's fault
+        name = target.name or "local"
+        metrics.BACKEND_ERRORS.labels(name, str(error.status_code)).inc()
     if target.name is None or error.status_code not in FAILOVER_STATUSES:
         return
     state.failed_backends.add(target.name)
@@ -81,7 +85,12 @@ async def with_failover[T](
         try:
             return await call(target), target
         except APIError as error:
+            mark_failed(state, target, error)
             if error.status_code not in FAILOVER_STATUSES:
                 raise
-            mark_failed(state, target, error)
-    return await call(local), local
+            metrics.FAILOVERS.labels(target.name).inc()
+    try:
+        return await call(local), local
+    except APIError as error:
+        mark_failed(state, local, error)
+        raise

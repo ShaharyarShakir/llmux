@@ -48,6 +48,23 @@ Local defaults, set in config: chat `qwen3:1.7b`, embeddings `qwen3-embedding:0.
 (`LLMUX_CHAT_MODEL`, `LLMUX_EMBED_MODEL`). Pull both first with `ollama pull <model>`. There is
 no local vision model: `llmux-vision` returns 503 unless a GPU backend is up.
 
+## Metrics
+`GET /metrics` is for Prometheus. It has no auth, so no label names a key; it does show the
+names of the GPU backends. The local model is the backend `local`.
+
+| Metric | Labels | What |
+|---|---|---|
+| `llmux_requests_total` | `path`, `status` | requests to `/v1` |
+| `llmux_request_duration_seconds` | `path` | histogram, to the end of the stream |
+| `llmux_time_to_first_token_seconds` | `backend` | histogram, streamed chat without `tools` |
+| `llmux_tokens_total` | `model`, `type` | prompt and completion tokens served to API keys |
+| `llmux_backend_errors_total` | `backend`, `status` | failed calls, also mid-stream |
+| `llmux_failovers_total` | `backend` | requests moved on from a failed backend |
+| `llmux_backend_up` | `backend` | 1 if the GPU backend is healthy |
+
+A stream that fails after it started still counts as status 200; the backend error counter
+shows it. Benchmarks are not counted. Counters reset on restart.
+
 ## Errors
 OpenAI's shape: `{"error": {"message": "...", "type": "...", "param": null, "code": null}}`.
 400 invalid request.
