@@ -7,7 +7,7 @@
 4. RAG example (Qdrant), Terraform deploy, README with architecture diagram and benchmark table.
 
 ## Status
-`web/` is still the Vite template. Phase 1, one PR per step:
+Phase 1, one PR per step:
 
 - [x] Foundation: settings, SQLite, OpenAI-shaped errors, `/readyz`, CI
 - [x] API keys: create, revoke, hash, bearer check
@@ -22,5 +22,14 @@ Phase 2, one PR per step:
 - [x] Backend registration and heartbeat
 - [x] Failover
 - [x] Benchmark API (`POST /admin/api/bench`; the web UI and the real GPU runs come later)
+
+Phase 3, one PR per step:
+
+- [x] Web UI: sign-in, API keys, backend health
+- [ ] Web UI: usage
+- [ ] Web UI: live benchmark
+- [ ] Web UI: chat playground
+- [ ] Metrics
+- [ ] Docker Compose and the image on GHCR
 
 Tunnel: ngrok (streams SSE; a Cloudflare quick tunnel buffers it). See `docs/colab.md`.
