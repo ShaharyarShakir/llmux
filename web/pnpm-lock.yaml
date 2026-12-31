@@ -185,6 +185,12 @@ importers:
 
   .:
     dependencies:
+      '@fontsource-variable/red-hat-mono':
+        specifier: ^6.0.0
+        version: 6.0.0
+      '@fontsource-variable/red-hat-text':
+        specifier: ^6.0.0
+        version: 6.0.0
       react:
         specifier: ^19.3.1
         version: 19.3.1
@@ -245,6 +251,12 @@ packages:
     peerDependenciesMeta:
       '@noble/hashes':
         optional: true
+
+  '@fontsource-variable/red-hat-mono@6.0.0':
+    resolution: {integrity: sha512-so5CRRnlUUfL3O5cnCDrE7Z1+wQ0j8tYoXbwCKBV49k7gP0bKmD5Dp5Dk1vWs2OYy5goFR87dTTWDN99og8fZQ==}
+
+  '@fontsource-variable/red-hat-text@6.0.0':
+    resolution: {integrity: sha512-lApmXzijI55m6rD+oix22ikyaFFFInsc3JF00NZIaHpb1riLNQn/iCIB6U3jCTQZUzxpc+MoNx++5aItfm/HPw==}
 
   '@jridgewell/resolve-uri@3.1.3':
     resolution: {integrity: sha512-lhTtjtoEArWBjismtfS761S9Hlyn+nIZqOZVYoZ1Xn82PMNMVnk+jj/NhC4fAXGTs7ydONcJiR5vyQBTMDu27g==}
@@ -1121,6 +1133,10 @@ snapshots:
   '@babel/runtime@7.29.20': {}
 
   '@exodus/bytes@1.16.0': {}
+
+  '@fontsource-variable/red-hat-mono@6.0.0': {}
+
+  '@fontsource-variable/red-hat-text@6.0.0': {}
 
   '@jridgewell/resolve-uri@3.1.3': {}
 

@@ -1,43 +1,83 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { createApi } from './api'
-import { Backends } from './Backends'
-import { Keys } from './Keys'
+import { Keys, type Created } from './Keys'
+import { Mark } from './Mark'
+import { Routing } from './Routing'
 import { SignIn } from './SignIn'
 
-const PAGES = { 'API keys': Keys, Backends }
-type PageName = keyof typeof PAGES
+const PAGES = [
+  { hash: '#routing', name: 'Routing' },
+  { hash: '#keys', name: 'Keys' },
+]
+
+/** The page lives in the URL, so the browser's back button works. */
+function useHash() {
+  const [hash, setHash] = useState(location.hash)
+  useEffect(() => {
+    const update = () => setHash(location.hash)
+    addEventListener('hashchange', update)
+    return () => removeEventListener('hashchange', update)
+  }, [])
+  return hash
+}
 
 export default function App() {
   // In memory only: reloading the page signs you out.
   const [token, setToken] = useState<string | null>(null)
-  const [page, setPage] = useState<PageName>('API keys')
-  const api = useMemo(() => token && createApi(token, () => setToken(null)), [token])
+  const [expired, setExpired] = useState(false)
+  const [created, setCreated] = useState<Created | null>(null)
+  const hash = useHash()
+  const api = useMemo(
+    () =>
+      token &&
+      createApi(token, () => {
+        setToken(null)
+        setExpired(true)
+      }),
+    [token],
+  )
 
-  if (!api) return <SignIn onSignIn={setToken} />
+  if (!api) {
+    return (
+      <SignIn
+        expired={expired}
+        onSignIn={(accepted) => {
+          setExpired(false)
+          setCreated(null)
+          setToken(accepted)
+        }}
+      />
+    )
+  }
 
-  const Page = PAGES[page]
+  const current = PAGES.find((page) => page.hash === hash) ?? PAGES[0]
   return (
     <>
-      <header>
-        <strong>llmux</strong>
+      <header className="bar">
+        <span className="brand">
+          <Mark /> llmux
+        </span>
         <nav>
-          {(Object.keys(PAGES) as PageName[]).map((name) => (
-            <button
-              key={name}
-              type="button"
-              aria-current={name === page ? 'page' : undefined}
-              onClick={() => setPage(name)}
+          {PAGES.map((page) => (
+            <a
+              key={page.hash}
+              href={page.hash}
+              aria-current={page === current ? 'page' : undefined}
             >
-              {name}
-            </button>
+              {page.name}
+            </a>
           ))}
         </nav>
-        <button type="button" onClick={() => setToken(null)}>
+        <button type="button" className="quiet" onClick={() => setToken(null)}>
           Sign out
         </button>
       </header>
       <main>
-        <Page api={api} />
+        {current.hash === '#keys' ? (
+          <Keys api={api} created={created} setCreated={setCreated} />
+        ) : (
+          <Routing api={api} />
+        )}
       </main>
     </>
   )

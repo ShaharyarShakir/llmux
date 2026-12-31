@@ -49,6 +49,7 @@ export function errorMessage(error: unknown): string {
 /** Loads `path`, again every `everyMs` if given. Keeps the last data when a reload fails. */
 export function useLoad<T>(api: Api, path: string, everyMs?: number) {
   const [data, setData] = useState<T | null>(null)
+  const [loadedAt, setLoadedAt] = useState<Date | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [version, setVersion] = useState(0)
 
@@ -59,6 +60,7 @@ export function useLoad<T>(api: Api, path: string, everyMs?: number) {
         const loaded = await api<T>('GET', path)
         if (!live) return
         setData(loaded)
+        setLoadedAt(new Date())
         setError(null)
       } catch (failure) {
         if (live) setError(errorMessage(failure))
@@ -73,5 +75,5 @@ export function useLoad<T>(api: Api, path: string, everyMs?: number) {
   }, [api, path, everyMs, version])
 
   const reload = useCallback(() => setVersion((current) => current + 1), [])
-  return { data, error, reload }
+  return { data, loadedAt, error, reload }
 }

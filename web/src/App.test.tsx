@@ -42,6 +42,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
+  location.hash = ''
   vi.unstubAllGlobals()
   vi.clearAllMocks()
 })
@@ -58,57 +59,103 @@ test('a wrong token shows the error and stays on the sign-in page', async () => 
   expect(screen.getByLabelText('Admin token')).toBeTruthy()
 })
 
-test('the token is never put in browser storage', async () => {
+async function openKeys() {
+  location.hash = '#keys'
   await signIn()
   await screen.findByText('n8n')
+}
+
+const gpu = (over: object) => ({
+  name: 'colab-tesla-t4',
+  url: 'https://gpu.test',
+  chat_model: 'qwen3.5:9b',
+  embed_model: 'qwen3-embedding:0.6b',
+  context_length: 8192,
+  registered_at: now(),
+  last_seen_at: now(),
+  healthy: true,
+  ...over,
+})
+const headline = async () => (await screen.findByText(/^Chat goes to/)).textContent
+
+test('the token is never put in browser storage', async () => {
+  await openKeys()
   expect(localStorage.length + sessionStorage.length).toBe(0)
   expect(document.cookie).toBe('')
 })
 
 test('a new key is shown once and joins the list', async () => {
-  await signIn()
-  fireEvent.change(await screen.findByLabelText('New key name'), { target: { value: 'laptop' } })
+  await openKeys()
+  fireEvent.change(screen.getByLabelText(/new key/), { target: { value: 'laptop' } })
   fireEvent.click(screen.getByRole('button', { name: 'Create key' }))
   await screen.findByText('llmux_sk_secret_wxyz')
-  await screen.findByText('…wxyz')
-  fireEvent.click(screen.getByRole('button', { name: 'Done' }))
+  await screen.findByText('wxyz')
+
+  // Looking at another page must not lose it.
+  location.hash = '#routing'
+  await headline()
+  location.hash = '#keys'
+  await screen.findByText('llmux_sk_secret_wxyz')
+
+  fireEvent.click(screen.getByRole('button', { name: 'I have saved it' }))
   expect(screen.queryByText('llmux_sk_secret_wxyz')).toBeNull()
 })
 
 test('revoking asks first', async () => {
-  const confirm = vi.fn(() => false)
-  vi.stubGlobal('confirm', confirm)
-  await signIn()
-  fireEvent.click(await screen.findByRole('button', { name: 'Revoke n8n' }))
+  await openKeys()
+  fireEvent.click(screen.getByRole('button', { name: 'Revoke n8n' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Keep it' }))
   expect(gateway.mock.calls.some(([, init]) => init.method === 'DELETE')).toBe(false)
 
-  confirm.mockReturnValue(true)
   fireEvent.click(screen.getByRole('button', { name: 'Revoke n8n' }))
-  await screen.findByText(/^Revoked /)
+  fireEvent.click(screen.getByRole('button', { name: 'Revoke key' }))
+  await screen.findByText('1 revoked key')
+  expect(screen.queryByRole('button', { name: 'Revoke n8n' })).toBeNull()
 })
 
-test('backends show whether they are healthy', async () => {
-  const backend = {
-    url: 'https://gpu.test',
-    chat_model: 'qwen3.5:9b',
-    embed_model: 'qwen3-embedding:0.6b',
-    context_length: 8192,
-    registered_at: now(),
+test('the headline names the backend that gets the traffic', async () => {
+  backends = [gpu({}), gpu({ name: 'colab-l4', last_seen_at: now() - 300, healthy: false })]
+  await signIn()
+  expect(await headline()).toBe('Chat goes to colab-tesla-t4')
+  screen.getByText('No heartbeat for 5 min')
+  screen.getByText('If it stops answering, the local Ollama takes over.')
+})
+
+test('a second healthy GPU is named as the one that takes over', async () => {
+  backends = [gpu({}), gpu({ name: 'colab-a100', last_seen_at: now() - 9 })]
+  await signIn()
+  expect(await headline()).toBe('Chat goes to colab-tesla-t4')
+  screen.getByText('If it stops answering, colab-a100 takes over.')
+})
+
+test('with no healthy GPU the local model gets the traffic, and the page says why', async () => {
+  backends = [gpu({ healthy: false })] // seen just now, so it was a failed request
+  await signIn()
+  expect(await headline()).toBe('Chat goes to the local model')
+  screen.getByText('Failed a request, back at its next heartbeat')
+})
+
+test('when the gateway goes away the page says its state is old', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setInterval', 'clearInterval'] })
+  try {
+    backends = [gpu({})]
+    await signIn()
+    await headline()
+    gateway.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect((await screen.findByRole('alert')).textContent).toMatch(
+      /^Cannot reach the gateway\. This is the state at /,
+    )
+    expect(await headline()).toBe('Chat goes to colab-tesla-t4')
+  } finally {
+    vi.useRealTimers()
   }
-  backends = [
-    { ...backend, name: 'colab-tesla-t4', last_seen_at: now(), healthy: true },
-    { ...backend, name: 'colab-l4', last_seen_at: now() - 300, healthy: false },
-  ]
-  await signIn()
-  fireEvent.click(await screen.findByRole('button', { name: 'Backends' }))
-  expect((await screen.findByText('colab-tesla-t4')).closest('tr')?.textContent).toContain('Healthy')
-  expect(screen.getByText('colab-l4').closest('tr')?.textContent).toContain('Down5 min ago')
 })
 
-test('a token that stops working signs you out', async () => {
-  await signIn()
-  await screen.findByText('n8n')
+test('a token that stops working signs you out and says so', async () => {
+  await openKeys()
   accepted = 'rotated'
-  fireEvent.click(screen.getByRole('button', { name: 'Backends' }))
+  location.hash = '#routing'
   await screen.findByLabelText('Admin token')
+  expect(screen.getByRole('alert').textContent).toMatch(/stopped accepting/)
 })

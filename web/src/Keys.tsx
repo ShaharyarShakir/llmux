@@ -1,14 +1,28 @@
 import { useState, type FormEvent } from 'react'
 import { errorMessage, useLoad, type Api, type KeyInfo } from './api'
+import { Copy } from './Copy'
 
-const date = (seconds: number) => new Date(seconds * 1000).toLocaleString()
+const day = (seconds: number) =>
+  new Date(seconds * 1000).toLocaleDateString(undefined, { dateStyle: 'medium' })
 
-export function Keys({ api }: { api: Api }) {
+export type Created = { id: number; name: string; key: string }
+
+type Props = {
+  api: Api
+  /** The key to show once. It lives in App, so that changing pages does not lose it. */
+  created: Created | null
+  setCreated: (created: Created | null) => void
+}
+
+export function Keys({ api, created, setCreated }: Props) {
   const { data: keys, error: loadError, reload } = useLoad<KeyInfo[]>(api, '/keys')
   const [name, setName] = useState('')
-  const [created, setCreated] = useState<{ name: string; key: string } | null>(null)
+  const [revoking, setRevoking] = useState<number | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+
+  const inUse = keys?.filter((key) => key.revoked_at === null) ?? []
+  const revoked = keys?.filter((key) => key.revoked_at !== null) ?? []
 
   async function run(action: () => Promise<void>) {
     setBusy(true)
@@ -26,110 +40,149 @@ export function Keys({ api }: { api: Api }) {
   function create(event: FormEvent) {
     event.preventDefault()
     void run(async () => {
-      setCreated(await api<{ name: string; key: string }>('POST', '/keys', { name }))
+      setCreated(await api<Created>('POST', '/keys', { name }))
       setName('')
     })
   }
 
-  function revoke(key: KeyInfo) {
-    if (!confirm(`Revoke "${key.name}"? Apps using it stop working at once.`)) return
-    void run(() => api('DELETE', `/keys/${key.id}`))
+  function revoke(id: number) {
+    void run(async () => {
+      await api('DELETE', `/keys/${id}`)
+      setRevoking(null)
+      if (created?.id === id) setCreated(null)
+    })
   }
 
   return (
-    <>
-      <h1>API keys</h1>
-      <form onSubmit={create}>
-        <label htmlFor="name">New key name</label>
-        <input
-          id="name"
-          required
-          maxLength={100}
-          value={name}
-          onChange={(event) => setName(event.target.value)}
-        />
-        <button type="submit" className="primary" disabled={busy}>
-          Create key
-        </button>
-      </form>
-      {created && (
-        <NewKey
-          key={created.key}
-          name={created.name}
-          secret={created.key}
-          onDone={() => setCreated(null)}
-        />
-      )}
-      {(error ?? loadError) && <p role="alert">{error ?? loadError}</p>}
-      {keys?.length === 0 && <p>No keys yet. Create one to call the gateway.</p>}
-      {keys && keys.length > 0 && (
-        <div className="scroll">
-          <table>
-            <thead>
-              <tr>
-                <th>Name</th>
-                <th>Key</th>
-                <th>Created</th>
-                <th>Status</th>
-              </tr>
-            </thead>
-            <tbody>
-              {keys.map((key) => (
-                <tr key={key.id}>
-                  <td>{key.name}</td>
-                  <td>
-                    <code>…{key.last_four}</code>
-                  </td>
-                  <td>{date(key.created_at)}</td>
-                  <td>
-                    {key.revoked_at ? (
-                      `Revoked ${date(key.revoked_at)}`
-                    ) : (
-                      <button
-                        type="button"
-                        aria-label={`Revoke ${key.name}`}
-                        disabled={busy}
-                        onClick={() => revoke(key)}
-                      >
-                        Revoke
-                      </button>
-                    )}
-                  </td>
-                </tr>
+    <div className="page columns">
+      <section>
+        <h1>Keys</h1>
+        <p className="muted">Give each app its own key, so you can cut one off and leave the rest.</p>
+
+        <form onSubmit={create}>
+          <label htmlFor="name">Which app is the new key for?</label>
+          <div className="field">
+            <input
+              id="name"
+              required
+              maxLength={100}
+              autoComplete="off"
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+            />
+            <button type="submit" className="primary" disabled={busy}>
+              Create key
+            </button>
+          </div>
+        </form>
+
+        {(error ?? loadError) && <p role="alert">{error ?? loadError}</p>}
+
+        {created && (
+          <div className="secret" role="status">
+            <p>
+              <strong>Copy the key for {created.name} now.</strong> The gateway keeps only a hash, so
+              nobody can show it to you again.
+            </p>
+            <code>{created.key}</code>
+            <div className="actions">
+              <Copy key={created.key} text={created.key} what="the new key" />
+              <button type="button" onClick={() => setCreated(null)}>
+                I have saved it
+              </button>
+            </div>
+          </div>
+        )}
+
+        {keys && inUse.length === 0 && !created && (
+          <p className="empty">No app can call the gateway yet. Create its first key above.</p>
+        )}
+        {inUse.length > 0 && (
+          <ul className="keys">
+            {inUse.map((key) => (
+              <li key={key.id}>
+                <strong>{key.name}</strong>
+                {revoking === key.id ? (
+                  <div className="ask">
+                    <p>Revoke it? Apps using this key stop working at once.</p>
+                    <button
+                      type="button"
+                      className="danger"
+                      disabled={busy}
+                      onClick={() => revoke(key.id)}
+                    >
+                      Revoke key
+                    </button>
+                    <button type="button" autoFocus onClick={() => setRevoking(null)}>
+                      Keep it
+                    </button>
+                  </div>
+                ) : (
+                  <>
+                    <span className="muted">
+                      Ends in <code>{key.last_four}</code>, created {day(key.created_at)}
+                    </span>
+                    <button
+                      type="button"
+                      className="quiet"
+                      aria-label={`Revoke ${key.name}`}
+                      onClick={() => setRevoking(key.id)}
+                    >
+                      Revoke
+                    </button>
+                  </>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+
+        {revoked.length > 0 && (
+          <details>
+            <summary>
+              {revoked.length} revoked {revoked.length === 1 ? 'key' : 'keys'}
+            </summary>
+            <ul className="keys">
+              {revoked.map((key) => (
+                <li key={key.id}>
+                  <strong>{key.name}</strong>
+                  <span className="muted">
+                    Ended in <code>{key.last_four}</code>, revoked {day(key.revoked_at!)}
+                  </span>
+                </li>
               ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </>
+            </ul>
+          </details>
+        )}
+      </section>
+
+      <Connect />
+    </div>
   )
 }
 
-function NewKey(props: { name: string; secret: string; onDone: () => void }) {
-  const [copied, setCopied] = useState(false)
-
-  async function copy() {
-    await navigator.clipboard.writeText(props.secret)
-    setCopied(true)
-  }
-
+/** The three values every OpenAI client asks for, besides the key. */
+function Connect() {
+  const values = [
+    { label: 'Base URL', value: `${location.origin}/v1` },
+    { label: 'Chat model', value: 'llmux-chat' },
+    { label: 'Embedding model', value: 'llmux-embed' },
+  ]
   return (
-    <section className="new-key" aria-label="New key">
-      <p>
-        Copy the key for <strong>{props.name}</strong> now. It is not shown again.
-      </p>
-      <code>{props.secret}</code>
-      <div className="actions">
-        {/* Browsers offer the clipboard only on HTTPS and localhost. */}
-        {navigator.clipboard && (
-          <button type="button" onClick={copy}>
-            {copied ? 'Copied' : 'Copy'}
-          </button>
-        )}
-        <button type="button" onClick={props.onDone}>
-          Done
-        </button>
-      </div>
-    </section>
+    <aside>
+      <h2>Connect an app</h2>
+      <p>Any OpenAI client works. Set these and one of your keys.</p>
+      <dl>
+        {values.map(({ label, value }) => (
+          <div key={label}>
+            <dt>{label}</dt>
+            <dd>
+              <code>{value}</code>
+              <Copy text={value} what={label} />
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </aside>
   )
 }
