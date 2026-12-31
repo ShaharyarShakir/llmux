@@ -36,6 +36,8 @@ If it disappears, requests fall back to the local model.
 - Backend registration, heartbeat and failover
 - A benchmark API: time to first token, tokens per second and behaviour under concurrency
 - A Colab notebook for the GPU backend, tested on a free T4
+- Prometheus metrics at `/metrics`
+- Docker Compose with a local Ollama, and an image built by CI
 
 ## Benchmark
 
@@ -56,12 +58,13 @@ wait longer while the total speed stays flat.
 ## What is planned
 
 - A vision model alias (`llmux-vision`)
-- Prometheus metrics, Docker Compose and a container image on GHCR
 - A RAG example with Qdrant, a Terraform deployment and benchmarks on L4 and A100
 
 See the [roadmap](docs/roadmap.md) for the build order.
 
 ## Quick start
+
+With Docker, see [docs/docker.md](docs/docker.md). Without it:
 
 You need [Nix](https://nixos.org) for the dev shell (or your own Python 3.15 and
 [uv](https://docs.astral.sh/uv/)) and a running Ollama.
@@ -113,4 +116,5 @@ Vite for the web UI.
 - [Architecture](docs/architecture.md): request flow, failover, streaming
 - [Colab GPU backend](docs/colab.md)
 - [Benchmark](docs/benchmark.md)
+- [Docker](docs/docker.md)
 - [Development environment](docs/dev-environment.md)
