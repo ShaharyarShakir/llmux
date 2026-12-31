@@ -7,7 +7,10 @@ Apps built with the OpenAI SDKs, LangChain, LangGraph or n8n point at llmux inst
 OpenAI. llmux sends each request to a healthy backend: a Colab GPU when one is connected,
 a local [Ollama](https://ollama.com) model when it is not.
 
-![The admin UI showing that chat requests go to the local model](docs/images/routing.png)
+[![The main model server is switched off, and the next answer comes from the local model](docs/images/demo.gif)](docs/demo.mp4)
+
+**[Watch the demo](docs/demo.mp4)** (67 seconds, with sound). A second model server on the same
+laptop stands in for the Colab GPU, and the waiting is sped up.
 
 ## Why
 
@@ -146,5 +149,5 @@ Vite for the web UI.
 - [Colab GPU backend](docs/colab.md)
 - [Benchmark](docs/benchmark.md)
 - [Docker](docs/docker.md)
-- [Demo video script](docs/demo-video.md)
+- [Demo video](docs/demo-video.md): how it was made, and a script for one with a real GPU
 - [Development environment](docs/dev-environment.md)

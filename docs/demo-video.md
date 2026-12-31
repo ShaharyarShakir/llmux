@@ -1,5 +1,13 @@
 # Demo video
 
+`docs/demo.mp4` is linked from the README, and `docs/images/demo.gif` is its failover scene. It
+shows the real gateway and UI. A second Ollama container (`gpu-stand-in`, `qwen3:1.7b`) stood in
+for the Colab GPU and was killed during the recording; the fallback was `qwen3:0.6b`. The video
+says so on screen. The benchmark numbers are the README's, from a real T4. The voice is Piper's
+`en_US-ljspeech-high`, which was trained on public domain recordings.
+
+The rest of this page is for recording a version with a real Colab GPU.
+
 About 90 seconds, for someone who has never seen llmux. The point to land: **the GPU disappears
 and the app does not notice.** Record at 1920x1080 with the browser zoomed to 125%.
 
@@ -52,9 +60,5 @@ Cut the waiting out of the CPU answer, but put "sped up" on screen where you do.
 
 ## Publish
 
-Upload it to YouTube (unlisted is fine). GitHub does not play YouTube videos inside a README, so
-link a thumbnail near the top. Save a frame as `docs/images/video.png`, then:
-
-```md
-[![Watch the 90-second demo](docs/images/video.png)](https://youtu.be/VIDEO_ID)
-```
+Replace `docs/demo.mp4` and `docs/images/demo.gif`, keep both small (a few MB), and update the
+note under the video in the README.

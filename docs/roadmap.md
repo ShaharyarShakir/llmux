@@ -36,7 +36,7 @@ Phase 4, one PR per step:
 
 - [x] RAG example (Qdrant)
 - [x] README with architecture diagram and benchmark table
-- [ ] Demo video (script: `docs/demo-video.md`)
+- [x] Demo video (`docs/demo.mp4`, see `docs/demo-video.md`)
 
 Left out: a Terraform deploy and benchmarks on L4 and A100. Both cost money, and the project runs
 for free without them.
