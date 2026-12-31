@@ -3,7 +3,7 @@
 React + TypeScript + Vite, built to static files that FastAPI serves at `/ui/`. It only uses the
 `/admin/api/*` endpoints. Keep it plain: no UI framework until it is needed.
 
-Pages: routing (backend health) and keys are done. Usage, the benchmark with live results and the
+Pages: routing (backend health), keys and usage are done. The benchmark with live results and the
 chat playground come next.
 
 - Build it with `cd web && pnpm build`, then restart the gateway: it looks for `web/dist` at startup.

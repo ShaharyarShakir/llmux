@@ -453,6 +453,37 @@ tbody th {
 .number {
   padding-right: 0;
   text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.number + .number {
+  padding-left: 1.25rem;
+}
+
+/* Usage */
+
+/* One control: a row of buttons that share their borders. */
+.periods {
+  display: flex;
+  margin-block: 1.25rem 1.75rem;
+}
+
+.periods button + button {
+  border-left: 0;
+}
+
+.periods :focus-visible {
+  z-index: 1;
+}
+
+.total {
+  margin-bottom: 2.25rem;
+  font-size: 1.25rem;
+}
+
+.footnote {
+  margin-top: 1rem;
+  font-size: 0.875rem;
 }
 
 .columns {
@@ -727,7 +758,9 @@ aside dd button:hover {
     text-align: left;
   }
 
-  .number {
+  .number,
+  .number + .number {
+    padding-left: 0;
     text-align: left;
   }
 
@@ -740,5 +773,29 @@ aside dd button:hover {
     content: attr(data-label);
     flex: 0 0 9rem;
     color: var(--muted);
+  }
+}
+
+@media (max-width: 40rem) {
+  /* The pages get their own line under the logo and the buttons. */
+  .bar {
+    flex-wrap: wrap;
+    padding-top: 0.5rem;
+  }
+
+  .brand {
+    margin-right: auto;
+  }
+
+  nav {
+    order: 1;
+    flex: 0 0 100%;
+    min-height: 2.75rem;
+    margin-top: 0.5rem;
+  }
+
+  .periods button {
+    flex: 1 1 auto;
+    padding-inline: 0.5rem;
   }
 }
