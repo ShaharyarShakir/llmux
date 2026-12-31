@@ -22,6 +22,7 @@
             pkgs.uv
             pkgs.nodejs
             pkgs.pnpm
+            pkgs.ollama
           ];
 
           shellHook = ''
