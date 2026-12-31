@@ -119,6 +119,7 @@ mark {
 /* Controls */
 
 input,
+select,
 button {
   min-height: 2.75rem;
   padding: 0 1rem;
@@ -140,6 +141,7 @@ button:hover {
   background: var(--ink);
 }
 
+select:disabled,
 button:disabled {
   opacity: 0.6;
   cursor: progress;
@@ -484,6 +486,37 @@ tbody th {
 .footnote {
   margin-top: 1rem;
   font-size: 0.875rem;
+}
+
+/* Benchmark */
+
+.page h1 + p {
+  max-width: 42rem;
+}
+
+.bench {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 1rem;
+  margin-bottom: 1.25rem;
+}
+
+.bench select {
+  width: 100%;
+}
+
+.progress {
+  min-height: 1.5rem; /* the results do not jump when it appears */
+  margin-bottom: 1rem;
+}
+
+.run + .run {
+  margin-top: 2.5rem;
+}
+
+.run h2 + [role='alert'] {
+  margin-bottom: 0;
 }
 
 .columns {

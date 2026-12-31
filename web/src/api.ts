@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useState } from 'react'
 
-export type Api = <T>(method: string, path: string, body?: unknown) => Promise<T>
+export type Api = {
+  <T>(method: string, path: string, body?: unknown): Promise<T>
+  /** Posts `body` and yields each server-sent event until `[DONE]`. */
+  stream: <T>(path: string, body: unknown, signal: AbortSignal) => AsyncGenerator<T>
+}
 
 export type KeyInfo = {
   id: number
@@ -32,13 +36,14 @@ export type UsageTotal = {
 
 /** Calls `/admin/api` with the admin token, which lives only in this closure. */
 export function createApi(token: string, onUnauthorized?: () => void): Api {
-  return async (method, path, body) => {
+  async function send(method: string, path: string, body?: unknown, signal?: AbortSignal) {
     const headers: Record<string, string> = { Authorization: `Bearer ${token}` }
     if (body !== undefined) headers['Content-Type'] = 'application/json'
     const response = await fetch(`/admin/api${path}`, {
       method,
       headers,
       body: body === undefined ? undefined : JSON.stringify(body),
+      signal,
     }).catch(() => {
       throw new Error('Cannot reach the gateway')
     })
@@ -47,8 +52,34 @@ export function createApi(token: string, onUnauthorized?: () => void): Api {
       const error = await response.json().catch(() => null)
       throw new Error(error?.error?.message ?? `Request failed (${response.status})`)
     }
+    return response
+  }
+
+  async function call(method: string, path: string, body?: unknown) {
+    const response = await send(method, path, body)
     return response.status === 204 ? undefined : await response.json()
   }
+
+  async function* stream(path: string, body: unknown, signal: AbortSignal) {
+    const response = await send('POST', path, body, signal)
+    const reader = response.body!.getReader()
+    const decoder = new TextDecoder()
+    let buffer = ''
+    while (true) {
+      const { done, value } = await reader.read().catch(() => ({ done: true, value: undefined }))
+      if (done) throw new Error('The gateway closed the connection too early')
+      // A chunk can end in the middle of an event: the last part waits for the rest.
+      const events = (buffer + decoder.decode(value, { stream: true })).split('\n\n')
+      buffer = events.pop()!
+      for (const event of events) {
+        const data = event.replace(/^data: /, '')
+        if (data === '[DONE]') return
+        yield JSON.parse(data)
+      }
+    }
+  }
+
+  return Object.assign(call, { stream })
 }
 
 export function errorMessage(error: unknown): string {

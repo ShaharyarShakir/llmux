@@ -1,16 +1,19 @@
 import { useEffect, useMemo, useState } from 'react'
 import { createApi } from './api'
+import { Bench } from './Bench'
 import { Keys, type Created } from './Keys'
 import { Mark } from './Mark'
 import { Routing } from './Routing'
 import { SignIn } from './SignIn'
 import { ThemeSwitch } from './ThemeSwitch'
 import { Usage } from './Usage'
+import { useBench } from './useBench'
 
 const PAGES = [
   { hash: '#routing', name: 'Routing' },
   { hash: '#keys', name: 'Keys' },
   { hash: '#usage', name: 'Usage' },
+  { hash: '#benchmark', name: 'Benchmark' },
 ]
 
 /** The page lives in the URL, so the browser's back button works. */
@@ -39,6 +42,8 @@ export default function App() {
       }),
     [token],
   )
+
+  const bench = useBench(api || null)
 
   // A reload would lose a key that nobody can show again.
   useEffect(() => {
@@ -89,6 +94,8 @@ export default function App() {
           <Keys api={api} created={created} setCreated={setCreated} />
         ) : current.hash === '#usage' ? (
           <Usage api={api} />
+        ) : current.hash === '#benchmark' ? (
+          <Bench api={api} bench={bench} />
         ) : (
           <Routing api={api} />
         )}

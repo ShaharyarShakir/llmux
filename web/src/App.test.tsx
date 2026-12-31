@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import App from './App'
 
@@ -10,6 +10,7 @@ let keys: Key[]
 let backends: object[]
 let usage: object[]
 let accepted: string
+let bench: () => Response
 
 const reply = (status: number, body?: unknown) =>
   new Response(body === undefined ? null : JSON.stringify(body), { status })
@@ -22,6 +23,7 @@ async function answer(url: string, init: RequestInit) {
   if (call === 'GET /admin/api/keys') return reply(200, keys)
   if (call === 'GET /admin/api/backends') return reply(200, backends)
   if (call.startsWith('GET /admin/api/usage?since=')) return reply(200, usage)
+  if (call === 'POST /admin/api/bench') return bench()
   if (call === 'POST /admin/api/keys') {
     const { name } = JSON.parse(String(init.body))
     const key = { id: 2, name, last_four: 'wxyz', created_at: now(), revoked_at: null }
@@ -262,4 +264,101 @@ test('old numbers never stand under a new period', async () => {
   } finally {
     gateway.mockImplementation(answer)
   }
+})
+
+/** A benchmark whose events the test sends by hand. */
+function liveBench() {
+  let sink: ReadableStreamDefaultController<Uint8Array>
+  const body = new ReadableStream<Uint8Array>({ start: (controller) => void (sink = controller) })
+  bench = () => new Response(body)
+  return {
+    send: (text: string) => sink.enqueue(new TextEncoder().encode(text)),
+    close: () => sink.close(),
+  }
+}
+const level = (concurrency: number, over: object = {}) =>
+  `data: ${JSON.stringify({
+    concurrency,
+    requests: concurrency,
+    errors: 0,
+    first_token_seconds_avg: concurrency,
+    first_token_seconds_p95: concurrency * 2,
+    tokens_per_second_per_request: 10,
+    tokens_per_second_total: 20 + concurrency,
+    ...over,
+  })}\n\n`
+
+async function startBench() {
+  location.hash = '#benchmark'
+  await signIn()
+  const start = await screen.findByRole<HTMLButtonElement>('button', { name: 'Start benchmark' })
+  await waitFor(() => expect(start.disabled).toBe(false))
+  fireEvent.change(screen.getByLabelText('Go up to'), { target: { value: '4' } })
+  fireEvent.click(start)
+  await screen.findByText('Testing 1 user at once, step 1 of 3.')
+}
+const benchCall = () => gateway.mock.calls.find(([url]) => url.endsWith('/bench'))![1]
+
+test('a benchmark shows each level as it finishes, also after looking at another page', async () => {
+  backends = [gpu({ name: 'broken', healthy: false }), gpu({})]
+  const live = liveBench()
+  await startBench()
+  expect(JSON.parse(String(benchCall().body))).toEqual({
+    backend: 'colab-tesla-t4',
+    levels: [1, 2, 4],
+  })
+  expect(screen.queryByText(/broken/)).toBeNull()
+
+  // Network chunks do not follow the events.
+  const first = level(1)
+  live.send(first.slice(0, 30))
+  live.send(first.slice(30))
+  await screen.findByText('21.0 tokens/s')
+  screen.getByText('Testing 2 users at once, step 2 of 3.')
+
+  location.hash = '#routing'
+  await headline()
+  live.send(level(2))
+  location.hash = '#benchmark'
+  await screen.findByText('22.0 tokens/s')
+
+  live.send(level(4) + 'data: [DONE]\n\n')
+  await screen.findByText(
+    'At best 24.0 tokens per second for all users together. The first token takes 2.0 s with 1 user and 8.0 s with 4.',
+  )
+  screen.getByRole('button', { name: 'Start benchmark' })
+})
+
+test('stopping a benchmark closes the connection and keeps the finished levels', async () => {
+  const live = liveBench()
+  await startBench()
+  live.send(level(1))
+  await screen.findByText('21.0 tokens/s')
+  // The browser breaks the body off when its signal aborts. The fake has to do that itself.
+  benchCall().signal!.addEventListener('abort', live.close)
+  fireEvent.click(screen.getByRole('button', { name: 'Stop' }))
+  await screen.findByText(/stopped early/)
+  screen.getByText('21.0 tokens/s')
+  expect(screen.queryByRole('alert')).toBeNull()
+})
+
+test('signing out stops the benchmark', async () => {
+  liveBench()
+  await startBench()
+  fireEvent.click(screen.getByRole('button', { name: 'Sign out' }))
+  expect(benchCall().signal!.aborted).toBe(true)
+})
+
+test('a benchmark says what went wrong', async () => {
+  const live = liveBench()
+  await startBench()
+  live.send(level(1, { errors: 1, tokens_per_second_total: undefined }))
+  await screen.findByText('1 of 1')
+  screen.getByText('Not measured')
+  live.close()
+  expect((await screen.findByRole('alert')).textContent).toMatch(/closed the connection too early/)
+
+  bench = () => reply(409, { error: { message: 'A benchmark is already running' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Start benchmark' }))
+  await screen.findByText('A benchmark is already running')
 })
