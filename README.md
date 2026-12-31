@@ -9,7 +9,7 @@ a local [Ollama](https://ollama.com) model when it is not.
 
 [![The main model server is switched off, and the next answer comes from the local model](docs/images/demo.gif)](docs/demo.mp4)
 
-**[Watch the demo](docs/demo.mp4)** (67 seconds, with sound). A second model server on the same
+**[Watch the demo](docs/demo.mp4)** (63 seconds, with sound). A second model server on the same
 laptop stands in for the Colab GPU, and the waiting is sped up.
 
 ## Why

@@ -3,8 +3,8 @@
 `docs/demo.mp4` is linked from the README, and `docs/images/demo.gif` is its failover scene. It
 shows the real gateway and UI. A second Ollama container (`gpu-stand-in`, `qwen3:1.7b`) stood in
 for the Colab GPU and was killed during the recording; the fallback was `qwen3:0.6b`. The video
-says so on screen. The benchmark numbers are the README's, from a real T4. The voice is Piper's
-`en_US-ljspeech-high`, which was trained on public domain recordings.
+says so on screen. The benchmark numbers are the README's, from a real T4. The voice is synthetic:
+[Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) (Apache 2.0), voice `af_heart`.
 
 The rest of this page is for recording a version with a real Colab GPU.
 
