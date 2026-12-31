@@ -5,10 +5,12 @@ import { Mark } from './Mark'
 import { Routing } from './Routing'
 import { SignIn } from './SignIn'
 import { ThemeSwitch } from './ThemeSwitch'
+import { Usage } from './Usage'
 
 const PAGES = [
   { hash: '#routing', name: 'Routing' },
   { hash: '#keys', name: 'Keys' },
+  { hash: '#usage', name: 'Usage' },
 ]
 
 /** The page lives in the URL, so the browser's back button works. */
@@ -85,6 +87,8 @@ export default function App() {
       <main>
         {current.hash === '#keys' ? (
           <Keys api={api} created={created} setCreated={setCreated} />
+        ) : current.hash === '#usage' ? (
+          <Usage api={api} />
         ) : (
           <Routing api={api} />
         )}

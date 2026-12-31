@@ -26,7 +26,7 @@ Phase 2, one PR per step:
 Phase 3, one PR per step:
 
 - [x] Web UI: sign-in, API keys, backend health
-- [ ] Web UI: usage
+- [x] Web UI: usage
 - [ ] Web UI: live benchmark
 - [ ] Web UI: chat playground
 - [ ] Metrics

@@ -8,18 +8,20 @@ const now = () => Math.floor(Date.now() / 1000)
 type Key = { id: number; name: string; last_four: string; created_at: number; revoked_at: number | null }
 let keys: Key[]
 let backends: object[]
+let usage: object[]
 let accepted: string
 
 const reply = (status: number, body?: unknown) =>
   new Response(body === undefined ? null : JSON.stringify(body), { status })
 
 /** A small stand-in for the gateway's admin API. */
-const gateway = vi.fn(async (url: string, init: RequestInit) => {
+async function answer(url: string, init: RequestInit) {
   if (new Headers(init.headers).get('Authorization') !== `Bearer ${accepted}`)
     return reply(401, { error: { message: 'Invalid admin token' } })
   const call = `${init.method} ${url}`
   if (call === 'GET /admin/api/keys') return reply(200, keys)
   if (call === 'GET /admin/api/backends') return reply(200, backends)
+  if (call.startsWith('GET /admin/api/usage?since=')) return reply(200, usage)
   if (call === 'POST /admin/api/keys') {
     const { name } = JSON.parse(String(init.body))
     const key = { id: 2, name, last_four: 'wxyz', created_at: now(), revoked_at: null }
@@ -31,12 +33,14 @@ const gateway = vi.fn(async (url: string, init: RequestInit) => {
     return reply(204)
   }
   return reply(404, { error: { message: `No route for ${call}` } })
-})
+}
+const gateway = vi.fn(answer)
 
 beforeEach(() => {
   accepted = TOKEN
   keys = [{ id: 1, name: 'n8n', last_four: 'abcd', created_at: now(), revoked_at: null }]
   backends = []
+  usage = []
   vi.stubGlobal('fetch', gateway)
   // jsdom has no matchMedia. This system prefers the light theme.
   const system = { matches: false, addEventListener() {}, removeEventListener() {} }
@@ -194,4 +198,68 @@ test('a new key can be copied as .env lines', async () => {
   expect(writeText).toHaveBeenCalledWith(
     `OPENAI_BASE_URL=${location.origin}/v1\nOPENAI_API_KEY=llmux_sk_secret_wxyz\n`,
   )
+})
+
+const used = (key_id: number, model: string, requests: number, prompt: number, completion: number) => ({
+  key_id,
+  model,
+  requests,
+  prompt_tokens: prompt,
+  completion_tokens: completion,
+})
+const rowNames = () => screen.getAllByRole('rowheader').map((cell) => cell.textContent)
+
+async function openUsage() {
+  location.hash = '#usage'
+  await signIn()
+}
+
+test('usage names the app that used the most, over all its models', async () => {
+  const rag = { id: 2, name: 'rag', last_four: 'wxyz', created_at: now(), revoked_at: now() }
+  keys = [...keys, rag]
+  // n8n has the biggest row, but rag uses more in total.
+  usage = [used(1, 'llmux-chat', 1, 300, 100), used(2, 'llmux-chat', 2, 200, 100), used(2, 'llmux-embed', 3, 300, 0)]
+  await openUsage()
+  await screen.findByText(
+    (_, element) =>
+      element?.className === 'total' &&
+      element.textContent ===
+        '1,000 tokens in 6 requests in the last 7 days. rag used the most, 60%.',
+  )
+  expect(rowNames()).toEqual([
+    'n8n ends in abcd',
+    'rag revoked, ends in wxyz',
+    'rag revoked, ends in wxyz',
+  ])
+})
+
+test('choosing a period asks the gateway for that period', async () => {
+  await openUsage()
+  await screen.findByText('No app has used the gateway in the last 7 days.')
+  const since = () => {
+    const [url] = gateway.mock.calls.findLast(([called]) => called.includes('/usage'))!
+    return Number(new URL(url, location.origin).searchParams.get('since'))
+  }
+  expect(Math.abs(now() - 7 * 86_400 - since())).toBeLessThanOrEqual(61)
+
+  usage = [used(9, 'llmux-chat', 1, 1, 0)]
+  fireEvent.click(screen.getByRole('button', { name: 'All time' }))
+  await screen.findByText('1 token')
+  expect(since()).toBe(0)
+  expect(rowNames()).toEqual(['Key 9']) // a key the list does not know
+  expect(screen.getByRole('button', { name: 'All time' }).getAttribute('aria-pressed')).toBe('true')
+})
+
+test('old numbers never stand under a new period', async () => {
+  usage = [used(1, 'llmux-chat', 1, 40, 2)]
+  await openUsage()
+  await screen.findByText('42 tokens')
+  gateway.mockRejectedValue(new TypeError('Failed to fetch'))
+  try {
+    fireEvent.click(screen.getByRole('button', { name: '24 hours' }))
+    expect((await screen.findByRole('alert')).textContent).toMatch(/^Cannot reach the gateway\. Trying/)
+    expect(screen.queryByText('42 tokens')).toBeNull()
+  } finally {
+    gateway.mockImplementation(answer)
+  }
 })

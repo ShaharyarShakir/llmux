@@ -21,6 +21,15 @@ export type Backend = {
   healthy: boolean
 }
 
+/** What one key used of one model. */
+export type UsageTotal = {
+  key_id: number
+  model: string
+  requests: number
+  prompt_tokens: number
+  completion_tokens: number
+}
+
 /** Calls `/admin/api` with the admin token, which lives only in this closure. */
 export function createApi(token: string, onUnauthorized?: () => void): Api {
   return async (method, path, body) => {
