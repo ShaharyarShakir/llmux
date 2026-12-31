@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import time
 from collections.abc import AsyncIterator, Callable, Coroutine
 from typing import Annotated, Any, Literal
 
@@ -10,7 +11,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, WrapValidator
 from pydantic_core import PydanticCustomError
 
-from llmux import ollama, routing, usage
+from llmux import metrics, ollama, routing, usage
 from llmux.auth import enforce_rate_limit
 from llmux.errors import APIError, error_body
 from llmux.models import APIKey
@@ -142,8 +143,12 @@ async def open_chat_stream(
         # or else get a real status code.
         return await anext(events, None), events
 
+    start = time.perf_counter()
     work = routing.with_failover(state, routing.targets(state), open_stream)
-    return await _unless_disconnected(request, work)
+    opened, target = await _unless_disconnected(request, work)
+    elapsed = time.perf_counter() - start
+    metrics.FIRST_TOKEN_SECONDS.labels(target.name or "local").observe(elapsed)
+    return opened, target
 
 
 def event_stream(body: AsyncIterator[str]) -> StreamingResponse:

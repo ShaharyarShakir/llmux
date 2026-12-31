@@ -29,7 +29,7 @@ Phase 3, one PR per step:
 - [x] Web UI: usage
 - [x] Web UI: live benchmark
 - [x] Web UI: chat playground
-- [ ] Metrics
+- [x] Metrics
 - [ ] Docker Compose and the image on GHCR
 
 Tunnel: ngrok (streams SSE; a Cloudflare quick tunnel buffers it). See `docs/colab.md`.
