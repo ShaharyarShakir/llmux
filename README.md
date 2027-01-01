@@ -192,3 +192,7 @@ Ollama and ngrok, with React, TypeScript and Vite for the web UI.
 - [Docker](docs/docker.md)
 - [Demo video](docs/demo-video.md): how it was made, and a script for one with a real GPU
 - [Development environment](docs/dev-environment.md)
+
+## License
+
+[MIT](LICENSE)
